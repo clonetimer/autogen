@@ -1,0 +1,61 @@
+name: R1 Windows full-suite baseline attribution
+on:
+  push:
+    branches: ['research/r1-experimental-evidence']
+    paths: ['.github/workflows/r1-windows-baseline.yml','source_product/scripts/r1_windows_attribution.py']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
+      OMP_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 368bb7c9db0936feb07730e86bb4a8efcc00c7bf
+          path: baseline
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install same pinned test dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          git -C baseline rev-parse HEAD > evidence/baseline-revision.txt
+          git -C candidate rev-parse HEAD > evidence/candidate-revision.txt
+          python -m pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install numpy==2.3.5 scikit-learn==1.8.0 pytest==9.0.2 optuna==4.8.0 scipy
+          python -m pip check
+          python -m pip freeze > evidence/pip-freeze.txt
+      - name: Run both complete suites without altering or excluding tests
+        shell: bash
+        run: |
+          set -eu
+          set +e
+          (cd baseline/source_product && PYTHONPATH=src python -m pytest -q tests/phm_design --junitxml=../../evidence/baseline.xml) > evidence/baseline.log 2>&1
+          b=$?
+          (cd candidate/source_product && PYTHONPATH=src python -m pytest -q tests/phm_design --junitxml=../../evidence/candidate.xml) > evidence/candidate.log 2>&1
+          c=$?
+          set -e
+          printf '{"baseline":%s,"candidate":%s}\n' "$b" "$c" > evidence/exit_codes.json
+          tail -n 5 evidence/baseline.log
+          tail -n 5 evidence/candidate.log
+          python candidate/source_product/scripts/r1_windows_attribution.py evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r1-autogen-windows-baseline-attribution
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
