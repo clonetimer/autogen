@@ -187,3 +187,125 @@ def fit_normal_design(train,*,normal_confirmed,relation=None):
         "relation":relation,"relation_sha256":_digest(relation) if relation else None,
         "production_qualified":False}
     return NormalDesign(features,ids,models,receipt)
+
+
+# P2-A: declarative fitted state. No pickle, arbitrary class loading or refit.
+FROZEN_SCHEMA="AUTOGEN-FROZEN-ANOMALY/1"
+
+def freeze_candidate(design,family):
+    """Extract only fitted numerical state of one candidate, no raw input rows."""
+    if family not in design.models or not design.models[family]:
+        raise ValueError("AUTOGEN_NO_FITTED_CANDIDATE")
+    contexts={}
+    for key,(sc,model) in design.models[family].items():
+        state={"mean":sc.mean_.tolist(),"scale":sc.scale_.tolist()}
+        if family=="pca_residual":
+            state["pca"]={"mean":model.mean_.tolist(),"components":model.components_.tolist()}
+        elif family=="mechanism_residual":
+            state["relation"]=dict(model)
+        elif family=="isolation_forest":
+            # sklearn 1.6.1 is pinned for this bridge. Store its fitted path
+            # lengths and leaf corrections, not a pickled estimator.
+            import sklearn
+            from sklearn.ensemble._iforest import _average_path_length
+            if sklearn.__version__!="1.6.1":
+                raise ValueError("AUTOGEN_FROZEN_IF_VERSION_REQUIRED")
+            trees=[]
+            for t,features,depth,average in zip(model.estimators_,model.estimators_features_,
+                    model._decision_path_lengths,model._average_path_length_per_tree):
+                tr=t.tree_
+                trees.append({"features":features.tolist(),"left":tr.children_left.tolist(),
+                    "right":tr.children_right.tolist(),"feature":tr.feature.tolist(),
+                    "threshold":tr.threshold.tolist(),"path":(depth+average-1).tolist()})
+            state["forest"]={"trees":trees,"denominator":float(len(trees)*_average_path_length([model.max_samples_])[0])}
+        contexts[key]=state
+    return {"schema":FROZEN_SCHEMA,"family":family,"features":list(design.features),
+        "train_last_id":max(design.ids),"train_sha256":design.receipt["train_sha256"],
+        "contexts":contexts}
+
+def _array(value,shape,dtype=float):
+    a=np.asarray(value,dtype=dtype)
+    if a.shape!=shape or not np.isfinite(a).all():
+        raise ValueError("AUTOGEN_INVALID_FROZEN_ARRAY")
+    return a
+
+class _FrozenForest:
+    """Numerical traversal of fitted isolation trees. Same pinned score rule."""
+    def __init__(self,state,d):
+        if not isinstance(state,dict) or set(state)!={"trees","denominator"}:
+            raise ValueError("AUTOGEN_INVALID_FROZEN_FOREST")
+        self.denominator=float(state["denominator"]);self.trees=[]
+        if not math.isfinite(self.denominator) or self.denominator<=0 or len(state["trees"])!=100:
+            raise ValueError("AUTOGEN_INVALID_FROZEN_FOREST")
+        for t in state["trees"]:
+            if set(t)!={"features","left","right","feature","threshold","path"}:
+                raise ValueError("AUTOGEN_INVALID_TREE")
+            f=_array(t["features"],(len(t["features"]),),int);n=len(t["left"])
+            if not 1<=n<=511 or not 1<=len(f)<=d or len(set(f.tolist()))!=len(f) or (f<0).any() or (f>=d).any():
+                raise ValueError("AUTOGEN_INVALID_TREE_SHAPE")
+            l=_array(t["left"],(n,),int);r=_array(t["right"],(n,),int)
+            ix=_array(t["feature"],(n,),int);th=_array(t["threshold"],(n,));depth=_array(t["path"],(n,))
+            leaf=l==-1;nodes=np.arange(n)
+            if not np.array_equal(leaf,r==-1) or ((~leaf)&((l<=nodes)|(r<=nodes)|(l>=n)|(r>=n)|(ix<0)|(ix>=len(f)))).any() or (depth<0).any():
+                raise ValueError("AUTOGEN_INVALID_TREE_TOPOLOGY")
+            self.trees.append((f,l,r,ix,th,depth))
+    def score_samples(self,z):
+        z=np.asarray(z,dtype=np.float32)
+        depth=np.zeros(len(z),dtype=float)
+        for f,l,r,ix,th,p in self.trees:
+            node=np.zeros(len(z),dtype=int)
+            for _ in range(64):
+                active=np.flatnonzero(l[node]!=-1)
+                if not len(active):break
+                k=node[active];v=z[active,f[ix[k]]]
+                node[active]=np.where(v<=th[k],l[k],r[k])
+            else:raise ValueError("AUTOGEN_TREE_DEPTH_LIMIT")
+            depth+=p[node]
+        return -(2**(-depth/self.denominator))
+
+def score_frozen_candidate(state,data):
+    """Score a server-generated numerical state; never fit on FINAL or replay.
+    The AAS caller owns the final-selection lock and replay identity checks.
+    """
+    required={"schema","family","features","train_last_id","train_sha256","contexts"}
+    if not isinstance(state,dict) or set(state)!=required or state["schema"]!=FROZEN_SCHEMA:
+        raise ValueError("AUTOGEN_FROZEN_SCHEMA_REJECTED")
+    family=state["family"];features=state["features"]
+    role=data.get("role") if isinstance(data,dict) else None
+    if role not in ("CALIBRATION","VALIDATION","FINAL","REPLAY"):
+        raise ValueError("AUTOGEN_FROZEN_SCORE_ROLE_REJECTED")
+    if family not in ("max_zscore","pca_residual","isolation_forest","mechanism_residual") or not isinstance(features,list) or not 1<=len(features)<=MAX_FEATURES:
+        raise ValueError("AUTOGEN_FROZEN_FAMILY_REJECTED")
+    _,ids,_,_=_parse(data,role,features)
+    if type(state["train_last_id"]) is not int or state["train_last_id"]<1 or (role!="REPLAY" and min(ids)<=state["train_last_id"]):
+        raise ValueError("AUTOGEN_FROZEN_TRAIN_OVERLAP")
+    if not isinstance(state["contexts"],dict) or not 1<=len(state["contexts"])<=MAX_CONTEXTS:
+        raise ValueError("AUTOGEN_FROZEN_CONTEXT_REJECTED")
+    d=len(features);models={}
+    for k,s in state["contexts"].items():
+        expected={"mean","scale"}|({"pca"} if family=="pca_residual" else {"forest"} if family=="isolation_forest" else {"relation"} if family=="mechanism_residual" else set())
+        if not isinstance(k,str) or not k or len(k)>2050 or not isinstance(s,dict) or set(s)!=expected:
+            raise ValueError("AUTOGEN_INVALID_FROZEN_CONTEXT")
+        sc=StandardScaler();sc.mean_=_array(s["mean"],(d,));sc.scale_=_array(s["scale"],(d,));sc.n_features_in_=d
+        if (sc.scale_<=0).any():raise ValueError("AUTOGEN_INVALID_FROZEN_SCALE")
+        if family=="pca_residual":
+            p=s["pca"];c=p["components"];n=len(c)
+            if set(p)!={"mean","components"} or not 1<=n<d:raise ValueError("AUTOGEN_INVALID_PCA")
+            model=PCA(n_components=n,svd_solver="full");model.mean_=_array(p["mean"],(d,))
+            model.components_=_array(c,(n,d));model.n_features_in_=d;model.n_components_=n
+        elif family=="isolation_forest":
+            model=_FrozenForest(s["forest"],d)
+        elif family=="mechanism_residual":
+            model=s["relation"]
+            if set(model)!={"kind","response_index","driver_index","slope","intercept","driver_min","driver_max","r2"}:
+                raise ValueError("AUTOGEN_INVALID_FROZEN_RELATION")
+            ix=[model["response_index"],model["driver_index"]]
+            if any(type(i) is not int or not 0<=i<d for i in ix) or ix[0]==ix[1] or model["kind"] not in ("tracking_difference","affine_response") or not np.isfinite([model["slope"],model["intercept"]]).all():
+                raise ValueError("AUTOGEN_INVALID_FROZEN_RELATION")
+            if model["kind"]=="affine_response" and (not np.isfinite([model["driver_min"],model["driver_max"],model["r2"]]).all() or model["driver_min"]>=model["driver_max"] or model["r2"]<.5):
+                raise ValueError("AUTOGEN_INVALID_FROZEN_AFFINE")
+        else:model=None
+        models[k]=(sc,model)
+    result=NormalDesign(features,[],{family:models},{}).score({**data,"role":"VALIDATION"})
+    result["role"]=role
+    return result
