@@ -200,7 +200,7 @@ def freeze_candidate(design,family):
     for key,(sc,model) in design.models[family].items():
         state={"mean":sc.mean_.tolist(),"scale":sc.scale_.tolist()}
         if family=="pca_residual":
-            state["pca"]={"mean":model.mean_.tolist(),"components":model.components_.tolist()}
+            state["pca"]={"mean":model.mean_.tolist(),"components":model.components_.tolist(),"explained_variance":model.explained_variance_.tolist()}
         elif family=="mechanism_residual":
             state["relation"]=dict(model)
         elif family=="isolation_forest":
@@ -290,9 +290,11 @@ def score_frozen_candidate(state,data):
         if (sc.scale_<=0).any():raise ValueError("AUTOGEN_INVALID_FROZEN_SCALE")
         if family=="pca_residual":
             p=s["pca"];c=p["components"];n=len(c)
-            if set(p)!={"mean","components"} or not 1<=n<d:raise ValueError("AUTOGEN_INVALID_PCA")
+            if set(p)!={"mean","components","explained_variance"} or not 1<=n<d:raise ValueError("AUTOGEN_INVALID_PCA")
             model=PCA(n_components=n,svd_solver="full");model.mean_=_array(p["mean"],(d,))
             model.components_=_array(c,(n,d));model.n_features_in_=d;model.n_components_=n
+            model.explained_variance_=_array(p["explained_variance"],(n,))
+            if (model.explained_variance_<0).any():raise ValueError("AUTOGEN_INVALID_PCA_VARIANCE")
         elif family=="isolation_forest":
             model=_FrozenForest(s["forest"],d)
         elif family=="mechanism_residual":
