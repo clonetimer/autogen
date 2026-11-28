@@ -1,0 +1,53 @@
+name: R1 full autogen package regression
+on:
+  push:
+    branches: ['research/r1-experimental-evidence']
+    paths: ['source_product/src/**','source_product/scripts/**','source_product/tests/**','source_product/pyproject.toml','.github/workflows/r1-full-regression.yml']
+permissions:
+  contents: read
+jobs:
+  full-package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      PYTHONPATH: src
+      PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
+      OMP_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    defaults:
+      run:
+        working-directory: source_product
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install existing Stable Core pinned test dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p r1-regression
+          git rev-parse HEAD > r1-regression/revision.txt
+          python -m pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install numpy==2.3.5 scikit-learn==1.8.0 pytest==9.0.2 optuna==4.8.0 scipy
+          python -m pip check
+          python -m pip freeze > r1-regression/pip-freeze.txt
+      - name: Run complete existing test suite including R1
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pytest -q tests/phm_design 2>&1 | tee r1-regression/full-package.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r1-full-autogen-${{ matrix.os }}
+          path: source_product/r1-regression/
+          if-no-files-found: error
+          retention-days: 30
