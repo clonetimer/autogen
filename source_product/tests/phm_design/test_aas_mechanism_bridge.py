@@ -130,7 +130,8 @@ def test_compiles_aas_hypotheses_to_review_only_data_requirements():
     hints = compile_aas_mechanism_hints(result)
     assert hints["status"] == "OPERATOR_REVIEW_REQUIRED"
     assert hints["candidate_hints"][0]["feature_code"] == "lag_response"
-    assert "sampling_interval" in hints["candidate_hints"][0]["feature_requirements"]
+    assert "uniform_sampling_interval" in hints["candidate_hints"][0]["feature_requirements"]
+    assert "sampling_interval" in hints["candidate_hints"][0]["data_requirements"]
     assert hints["candidate_hints"][0]["dor_execution"].startswith("BLOCKED")
     assert hints["additional_llm_calls"] == 0
     assert hints["additional_llm_tokens"] == 0
