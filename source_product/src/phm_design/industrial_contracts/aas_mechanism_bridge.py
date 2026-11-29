@@ -197,6 +197,7 @@ def validate_aas_document_hypotheses(result):
         or result.get("complete_document_coverage") is not False
         or result.get("complete_scope_verified") is not False
         or result.get("requires_operator_review") is not True
+        or result.get("all_scope_clauses_included") is not True
     ):
         _reject("P1C_AAS_RESULT_SAFETY_FLAGS_INVALID")
 
