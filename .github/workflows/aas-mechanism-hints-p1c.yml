@@ -1,6 +1,9 @@
 name: AAS P1-C mechanism hints bridge
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - main
   push:
     branches:
       - feat/aas-mechanism-hints-p1c
