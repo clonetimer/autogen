@@ -17,12 +17,30 @@ jobs:
         working-directory: source_product
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: clonetimer/AAS
+          ref: cac8c39af2b9844e95dda6dacfd9079d4eb7604a
+          path: upstream/aas
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
       - name: Install test runner
         run: python -m pip install pytest==9.0.2
-      - name: Validate AAS P1-C mechanism bridge
-        run: python -m pytest -q tests/phm_design/test_aas_mechanism_bridge.py
+      - name: Generate actual pinned AAS R4.12 receipts
+        working-directory: upstream/aas
+        run: |
+          git rev-parse HEAD
+          PYTHONPATH=. python "$GITHUB_WORKSPACE/source_product/tests/phm_design/generate_aas_grounded_fixtures.py" "$GITHUB_WORKSPACE/evidence/aas-grounded-fixtures.json"
+      - name: Validate AAS P1-C legacy and grounded mechanism bridges
+        run: python -m pytest -q tests/phm_design/test_aas_mechanism_bridge.py tests/phm_design/test_aas_grounded_mechanism_bridge.py
         env:
           PYTHONPATH: src
+          AAS_GROUNDED_FIXTURES: ${{ github.workspace }}/evidence/aas-grounded-fixtures.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aas-grounded-receipts
+          path: evidence/
+          retention-days: 30

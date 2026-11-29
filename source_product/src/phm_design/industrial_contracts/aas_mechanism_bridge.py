@@ -184,29 +184,9 @@ def _validate_pipeline_study(study):
     }
 
 
-def validate_aas_document_hypotheses(result):
-    """Validate AAS R4.7 source spans, candidate contracts and receipt digest."""
-    if not isinstance(result, Mapping):
-        _reject("P1C_AAS_RESULT_NOT_MAPPING")
-    if result.get("schema") != AAS_SCHEMA or result.get("status") != "REVIEW_REQUIRED":
-        _reject("P1C_AAS_RESULT_SCHEMA_OR_STATUS_UNSUPPORTED")
-    if (
-        result.get("execution_authorized") is not False
-        or result.get("proposal_is_evidence") is not False
-        or result.get("semantic_truth_verified") is not False
-        or result.get("complete_document_coverage") is not False
-        or result.get("complete_scope_verified") is not False
-        or result.get("requires_operator_review") is not True
-        or result.get("all_scope_clauses_included") is not True
-    ):
-        _reject("P1C_AAS_RESULT_SAFETY_FLAGS_INVALID")
-
-    for field in ("document_sha256", "scope_sha256", "input_sha256", "receipt_sha256"):
-        if not _is_sha(result.get(field)):
-            _reject("P1C_AAS_RESULT_DIGEST_INVALID_" + field.upper())
-
+def _validate_candidates(result, *, evidence_first=False):
     source_rows = result.get("source_evidence")
-    if not isinstance(source_rows, list) or not 1 <= len(source_rows) <= 32:
+    if not isinstance(source_rows, list) or not 1 <= len(source_rows) <= (512 if evidence_first else 32):
         _reject("P1C_AAS_SOURCE_EVIDENCE_COUNT_INVALID")
     source = {}
     for span in source_rows:
@@ -216,7 +196,7 @@ def validate_aas_document_hypotheses(result):
         source[sid] = span
 
     candidates = result.get("candidates")
-    if not isinstance(candidates, list) or not 1 <= len(candidates) <= 3:
+    if not isinstance(candidates, list) or not 1 <= len(candidates) <= (6 if evidence_first else 3):
         _reject("P1C_AAS_HYPOTHESIS_COUNT_INVALID")
     seen = set()
     for candidate in candidates:
@@ -228,7 +208,7 @@ def validate_aas_document_hypotheses(result):
         scope = candidate.get("scope")
         if (
             type(hid) is not str
-            or not re.fullmatch(r"H[1-3]", hid)
+            or not re.fullmatch(r"H[1-6]" if evidence_first else r"H[1-3]", hid)
             or hid in seen
             or type(family) is not str
             or family not in FAMILY_POLICY
@@ -261,7 +241,8 @@ def validate_aas_document_hypotheses(result):
         if not isinstance(contract, Mapping):
             _reject("P1C_AAS_SIMULATOR_CONTRACT_MISSING")
         for key in ("adapter", "inputs", "assumptions", "outputs"):
-            if contract.get(key) != policy[key]:
+            expected = ("FIRST_ORDER_ARX1_INTEGER_DELAY/1" if evidence_first and family == "lagged_response" and key == "adapter" else policy[key])
+            if contract.get(key) != expected:
                 _reject("P1C_AAS_SIMULATOR_CONTRACT_MISMATCH")
         if (
             contract.get("requires_operator_model_review") is not True
@@ -288,7 +269,7 @@ def validate_aas_document_hypotheses(result):
 
         for field in ("evidence", "contradictions"):
             refs = candidate.get(field)
-            if not isinstance(refs, list) or len(refs) > 4:
+            if not isinstance(refs, list) or len(refs) > (512 if evidence_first else 4):
                 _reject("P1C_AAS_HYPOTHESIS_EVIDENCE_LIST_INVALID")
             ids = set()
             for ref in refs:
@@ -306,6 +287,32 @@ def validate_aas_document_hypotheses(result):
             _reject("P1C_AAS_TEXT_SUPPORTED_WITHOUT_CLEAN_EVIDENCE")
         if support == "CONTRADICTED" and not candidate["contradictions"]:
             _reject("P1C_AAS_CONTRADICTED_WITHOUT_COUNTER_EVIDENCE")
+
+    return source_rows, candidates
+
+
+def validate_aas_document_hypotheses(result):
+    """Validate AAS R4.7 source spans, candidate contracts and receipt digest."""
+    if not isinstance(result, Mapping):
+        _reject("P1C_AAS_RESULT_NOT_MAPPING")
+    if result.get("schema") != AAS_SCHEMA or result.get("status") != "REVIEW_REQUIRED":
+        _reject("P1C_AAS_RESULT_SCHEMA_OR_STATUS_UNSUPPORTED")
+    if (
+        result.get("execution_authorized") is not False
+        or result.get("proposal_is_evidence") is not False
+        or result.get("semantic_truth_verified") is not False
+        or result.get("complete_document_coverage") is not False
+        or result.get("complete_scope_verified") is not False
+        or result.get("requires_operator_review") is not True
+        or result.get("all_scope_clauses_included") is not True
+    ):
+        _reject("P1C_AAS_RESULT_SAFETY_FLAGS_INVALID")
+
+    for field in ("document_sha256", "scope_sha256", "input_sha256", "receipt_sha256"):
+        if not _is_sha(result.get(field)):
+            _reject("P1C_AAS_RESULT_DIGEST_INVALID_" + field.upper())
+
+    source_rows, candidates = _validate_candidates(result)
 
     receipt_body = {
         "schema": RECEIPT_SCHEMA,
@@ -334,6 +341,10 @@ def validate_aas_document_hypotheses(result):
 def compile_aas_mechanism_hints(result, pipeline_study=None):
     """Compile review-only physical feature requirements; never run a model."""
     validated = validate_aas_document_hypotheses(result)
+    return _compile_validated_hints(validated, pipeline_study)
+
+
+def _compile_validated_hints(validated, pipeline_study, *, source_schema=AAS_SCHEMA):
     study = None if pipeline_study is None else _validate_pipeline_study(pipeline_study)
 
     hints = []
@@ -360,7 +371,9 @@ def compile_aas_mechanism_hints(result, pipeline_study=None):
             "feature_requirements": list(policy["feature_requirements"]),
             "data_requirements": list(policy["data_requirements"]),
             "solver_owner": policy["solver_owner"],
-            "solver_status": policy["solver_status"],
+            "solver_status": ("FIRST_ORDER_ARX1_SCOPE_ONLY_REQUIRES_REVIEW"
+                              if source_schema == "AAS-EVIDENCE-FIRST-HYPOTHESIS/1" and family == "lagged_response"
+                              else policy["solver_status"]),
             "autogen_feature_execution": "PLAN_ONLY_ADAPTER_NOT_IMPLEMENTED",
             "dor_execution": "BLOCKED_UNTIL_REVIEWED_FORWARD_SOLVER_AND_PARTICLE_BANK",
             "recommended_action": action,
@@ -370,7 +383,7 @@ def compile_aas_mechanism_hints(result, pipeline_study=None):
     return {
         "schema": SCHEMA,
         "status": "OPERATOR_REVIEW_REQUIRED",
-        "source_aas_schema": AAS_SCHEMA,
+        "source_aas_schema": source_schema,
         "source_document_sha256": validated["document_sha256"],
         "source_scope_sha256": validated["scope_sha256"],
         "source_input_sha256": validated["input_sha256"],
@@ -397,3 +410,175 @@ def compile_aas_mechanism_hints(result, pipeline_study=None):
         "production_qualified": False,
         "requires_operator_review": True,
     }
+
+
+GROUND_SCHEMA = "AAS-EVIDENCE-FIRST-HYPOTHESIS/1"
+GROUND_POLICY = "AAS-P1C-GOAL-GROUNDING/1"
+GROUND_BRIDGE_SCHEMA = "phm.autogen.aas-grounded-mechanism-hints.v1"
+
+
+def _validate_plan(plan, selected):
+    if (not isinstance(plan, Mapping) or plan.get("schema") != "AAS-HYPOTHESIS-ADVISORY-PLAN/1"
+        or not _is_sha(plan.get("plan_sha256"))
+        or _digest({k: v for k,v in plan.items() if k != "plan_sha256"}) != plan["plan_sha256"]
+        or plan.get("execution_authorized") is not False
+        or plan.get("semantic_truth_verified") is not False
+        or plan.get("hypothesis_space_coverage_complete") is not False
+        or any(type(plan.get(k)) is not int or plan[k] != 0 for k in
+               ("generation_calls","input_tokens","output_tokens","provider_invocations"))):
+        _reject("P1C_AAS_GROUNDED_PLAN_INVALID")
+    tasks = plan.get("tasks")
+    if not isinstance(tasks,list) or not tasks or len(tasks)>32:
+        _reject("P1C_AAS_GROUNDED_TASKS_INVALID")
+    allowed = {c["id"]:c for c in selected}
+    seen = set()
+    reviewed = set()
+    for task in tasks:
+        if not isinstance(task,Mapping):
+            _reject("P1C_AAS_GROUNDED_TASK_INVALID")
+        tid, ids, deps = task.get("id"),task.get("candidate_ids"),task.get("depends_on")
+        if (type(tid) is not str or not re.fullmatch(r"T[1-9][0-9]*",tid) or tid in seen
+            or task.get("execution_authorized") is not False or task.get("requires_operator_review") is not True
+            or not isinstance(ids,list) or not ids or any(type(x) is not str or x not in allowed for x in ids)
+            or len(set(ids)) != len(ids)
+            or not isinstance(deps,list) or any(type(x) is not str or x not in seen for x in deps)):
+            _reject("P1C_AAS_GROUNDED_TASK_SCOPE_OR_DEPENDENCY_INVALID")
+        seen.add(tid)
+        if task.get("kind") == "review_hypothesis":
+            if len(ids)!=1 or task.get("source_ids") != [x["id"] for x in allowed[ids[0]]["evidence"]]:
+                _reject("P1C_AAS_GROUNDED_TASK_EVIDENCE_INVALID")
+            reviewed.update(ids)
+    if reviewed != set(allowed):
+        _reject("P1C_AAS_GROUNDED_REVIEW_MISSING")
+
+
+def validate_aas_grounded_hypotheses(result, *, document, goal, scope_metadata):
+    """Validate the R4.12 local selection receipt against actual source text.
+
+    Caller supplies the authorized local document, exact goal and AAS-normalized
+    scope metadata. Digests are integrity bindings, not signatures or proof of
+    semantic/physical correctness. The full source plan is referenced by digest;
+    only the selected advisory plan is consumed/validated here.
+    """
+    if (not isinstance(result,Mapping) or result.get("schema") != GROUND_SCHEMA
+        or result.get("status") != "REVIEW_REQUIRED"
+        or result.get("selection_schema") != "AAS-CANDIDATE-SELECTION/1"
+        or result.get("selection_policy") != GROUND_POLICY
+        or result.get("selection_status") != "SELECTED_LOCALLY"
+        or result.get("requires_operator_review") is not True
+        or any(result.get(k) is not False for k in
+               ("execution_authorized","semantic_truth_verified","complete_scope_verified",
+                "complete_document_coverage","selection_is_diagnosis"))
+        or result.get("questions") or result.get("rejections")
+        or type(result.get("selection_generation_calls")) is not int
+        or result["selection_generation_calls"] != 0
+        or result.get("selection_provider") is not None
+        or result.get("selection_model") is not None):
+        _reject("P1C_AAS_GROUNDED_STATUS_OR_SAFETY_INVALID")
+    for k in ("document_sha256","scope_sha256","receipt_sha256","selection_receipt_sha256"):
+        if not _is_sha(result.get(k)):
+            _reject("P1C_AAS_GROUNDED_DIGEST_INVALID")
+    if (type(document) is not str or not 0 < len(document)<=40000
+        or hashlib.sha256(document.encode("utf-8")).hexdigest()!=result["document_sha256"]
+        or type(goal) is not str or not 0 < len(goal)<=1200):
+        _reject("P1C_AAS_GROUNDED_ORIGINAL_DOCUMENT_OR_GOAL_INVALID")
+    expected_meta={"equipment","goal","observations","time_column","label_column","context_column","observable_confirmed"}
+    if (not isinstance(scope_metadata,Mapping) or set(scope_metadata)!=expected_meta
+        or scope_metadata.get("observable_confirmed") is not True
+        or scope_metadata.get("goal")!=goal.strip()
+        or _digest(scope_metadata)!=result["scope_sha256"]):
+        _reject("P1C_AAS_GROUNDED_SCOPE_MISMATCH")
+    obs=scope_metadata.get("observations")
+    if not isinstance(obs,list) or not 1<=len(obs)<=24:
+        _reject("P1C_AAS_GROUNDED_OBSERVATIONS_INVALID")
+    channels={}
+    for i,row in enumerate(obs,1):
+        if (not isinstance(row,Mapping) or set(row)!={"name","unit"}
+            or any(type(row[k]) is not str or not row[k] for k in ("name","unit"))):
+            _reject("P1C_AAS_GROUNDED_OBSERVATIONS_INVALID")
+        cid="C"+str(i)
+        channels[cid]={"id":cid,**row}
+    if len({c["name"] for c in channels.values()}) != len(channels):
+        _reject("P1C_AAS_GROUNDED_OBSERVATIONS_INVALID")
+
+    spans,pool=_validate_candidates(result,evidence_first=True)
+    if any(document[s["start"]:s["end"]]!=s["text"] or s["end"]>len(document) for s in spans):
+        _reject("P1C_AAS_GROUNDED_SOURCE_NOT_BOUND_TO_DOCUMENT")
+    for candidate in pool:
+        if any(channels.get(candidate[k]["id"]) != candidate[k] for k in ("driver","response")):
+            _reject("P1C_AAS_GROUNDED_CHANNEL_SCOPE_MISMATCH")
+    by_id={c["id"]:c for c in pool}
+    ids,selected=result.get("selected_candidate_ids"),result.get("selected_candidates")
+    if (not isinstance(ids,list) or not ids or any(type(x) is not str or x not in by_id for x in ids)
+        or len(set(ids))!=len(ids) or selected != [by_id[x] for x in ids]
+        or any(c["support_status"]!="TEXT_SUPPORTED" for c in selected)):
+        _reject("P1C_AAS_GROUNDED_SELECTION_NOT_BOUND_TO_POOL")
+    local=result.get("goal_grounding")
+    if (not isinstance(local,Mapping) or local.get("version")!=GROUND_POLICY
+        or local.get("reason")!="GROUNDED"
+        or local.get("selected_candidate_ids")!=sorted(ids)
+        or local.get("requires_operator_review") is not True
+        or local.get("execution_authorized") is not False
+        or local.get("semantic_truth_verified") is not False):
+        _reject("P1C_AAS_GROUNDED_GOAL_RECEIPT_INVALID")
+    segments=local.get("segments")
+    if not isinstance(segments,list) or not 1<=len(segments)<=8:
+        _reject("P1C_AAS_GROUNDED_GOAL_SEGMENTS_INVALID")
+    matched=set()
+    for segment in segments:
+        if (not isinstance(segment,Mapping) or segment.get("status")!="MATCHED"
+            or type(segment.get("start")) is not int or type(segment.get("end")) is not int
+            or not 0<=segment["start"]<segment["end"]<=len(goal)):
+            _reject("P1C_AAS_GROUNDED_GOAL_SEGMENTS_INVALID")
+        matches=segment.get("matched_candidate_ids")
+        if not isinstance(matches,list) or len(matches)!=1 or matches[0] not in ids:
+            _reject("P1C_AAS_GROUNDED_GOAL_SELECTION_MISMATCH")
+        matched.update(matches)
+        for k in ("channel_hits","family_hits"):
+            hits=segment.get(k)
+            if not isinstance(hits,list):
+                _reject("P1C_AAS_GROUNDED_GOAL_SPAN_INVALID")
+            for h in hits:
+                if (not isinstance(h,Mapping) or type(h.get("start")) is not int or type(h.get("end")) is not int
+                    or not segment["start"]<=h["start"]<h["end"]<=segment["end"]
+                    or goal[h["start"]:h["end"]]!=h.get("text")):
+                    _reject("P1C_AAS_GROUNDED_GOAL_SPAN_INVALID")
+    if matched!=set(ids):
+        _reject("P1C_AAS_GROUNDED_GOAL_SELECTION_MISMATCH")
+
+    plan=result.get("advisory_plan")
+    _validate_plan(plan, selected)
+    receipt=result.get("selection_receipt")
+    if not isinstance(receipt,Mapping) or any(not _is_sha(receipt.get(k)) for k in
+            ("source_plan_sha256","vocabulary_sha256")):
+        _reject("P1C_AAS_GROUNDED_SELECTION_RECEIPT_INVALID")
+    source_receipt={"document_sha256":result["document_sha256"],"scope_sha256":result["scope_sha256"],
+                    "candidate_sha256":_digest(pool),"plan_sha256":receipt["source_plan_sha256"]}
+    if _digest(source_receipt)!=result["receipt_sha256"]:
+        _reject("P1C_AAS_GROUNDED_SOURCE_RECEIPT_MISMATCH")
+    expected={"schema":GROUND_POLICY,"source_receipt_sha256":result["receipt_sha256"],
+              "source_plan_sha256":receipt["source_plan_sha256"],
+              "source_document_sha256":result["document_sha256"],
+              "goal_sha256":hashlib.sha256(goal.encode("utf-8")).hexdigest(),
+              "vocabulary_sha256":receipt["vocabulary_sha256"],"candidate_pool_sha256":_digest(pool),
+              "grounding_sha256":_digest(local),"selected_candidates_sha256":_digest(selected),
+              "selected_plan_sha256":plan["plan_sha256"]}
+    if dict(receipt)!=expected or _digest(expected)!=result["selection_receipt_sha256"]:
+        _reject("P1C_AAS_GROUNDED_SELECTION_RECEIPT_MISMATCH")
+    return {"document_sha256":result["document_sha256"],"scope_sha256":result["scope_sha256"],
+            "input_sha256":None,"receipt_sha256":result["receipt_sha256"],
+            "selection_receipt_sha256":result["selection_receipt_sha256"],
+            "candidate_count":len(selected),"candidates":selected,
+            "candidate_pool_count":len(pool)}
+
+
+def compile_aas_grounded_mechanism_hints(result, *, document, goal, scope_metadata, pipeline_study=None):
+    """Compile only the validated R4.12 local selected subset into review hints."""
+    validated=validate_aas_grounded_hypotheses(result,document=document,goal=goal,scope_metadata=scope_metadata)
+    hints=_compile_validated_hints(validated,pipeline_study,source_schema=GROUND_SCHEMA)
+    return {**hints,"schema":GROUND_BRIDGE_SCHEMA,
+            "source_selection_receipt_sha256":validated["selection_receipt_sha256"],
+            "source_candidate_pool_count":validated["candidate_pool_count"],
+            "source_selected_plan_sha256":result["advisory_plan"]["plan_sha256"],
+            "source_policy":GROUND_POLICY,
+            "physical_truth_verified":False}
