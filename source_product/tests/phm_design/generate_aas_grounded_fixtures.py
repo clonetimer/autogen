@@ -14,7 +14,7 @@ def row(cid,document,metadata):
 def main():
     cohort=json.loads(Path("tests/p1c_r411_selector_cases.json").read_text(encoding="utf-8"))
     cases={c["id"]:c for c in cohort["cases"]}
-    positive=[row(cid,cases[cid]["document"],cases[cid]["metadata"]) for cid in ("S01","S02","S03","S07")]
+    positive=[row(cid,cases[cid]["document"],cases[cid]["metadata"]) for cid in ("S01","S02","S07")]
     negative=[row(cid,cases[cid]["document"],cases[cid]["metadata"]) for cid in ("S05","S06","S08")]
     meta={"equipment":"actuator","goal":"检查 wheel_speed 的动态滞后","time_column":"time_s",
           "label_column":"fault_label","context_column":"mode","observable_confirmed":True,
@@ -22,6 +22,12 @@ def main():
     positive.append(row("explicit_lag","torque_cmd 到 wheel_speed 的响应存在动态滞后。",meta))
     assert all(x["result"]["selection_status"]=="SELECTED_LOCALLY" for x in positive)
     assert all(x["result"]["selection_status"]=="CLARIFICATION_REQUIRED" for x in negative)
+    # S03 selects a relevant candidate but retains ambiguous source mapping.
+    # Preserve the original AAS result and require downstream rejection.
+    unresolved=row("S03",cases["S03"]["document"],cases["S03"]["metadata"])
+    assert unresolved["result"]["selection_status"]=="SELECTED_LOCALLY"
+    assert unresolved["result"]["questions"] and unresolved["result"]["rejections"]
+    negative.append(unresolved)
     output=Path(sys.argv[1]);output.parent.mkdir(parents=True,exist_ok=True)
     output.write_text(json.dumps({"positive":positive,"negative":negative},ensure_ascii=False,indent=2),encoding="utf-8")
     print("actual AAS receipts: positive",len(positive),"clarification",len(negative))
