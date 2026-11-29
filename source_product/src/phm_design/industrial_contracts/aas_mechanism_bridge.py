@@ -229,8 +229,11 @@ def validate_aas_document_hypotheses(result):
             type(hid) is not str
             or not re.fullmatch(r"H[1-3]", hid)
             or hid in seen
+            or type(family) is not str
             or family not in FAMILY_POLICY
+            or type(support) is not str
             or support not in _SUPPORT
+            or type(scope) is not str
             or scope not in _SCOPE
         ):
             _reject("P1C_AAS_HYPOTHESIS_ID_FAMILY_OR_SCOPE_INVALID")
@@ -246,6 +249,7 @@ def validate_aas_document_hypotheses(result):
                 or not channel["name"]
                 or type(channel.get("unit")) is not str
                 or not channel["unit"]
+                or set(channel.keys()) != {"id", "name", "unit"}
             ):
                 _reject("P1C_AAS_HYPOTHESIS_CHANNEL_INVALID")
         if driver["id"] == response["id"]:
@@ -271,8 +275,12 @@ def validate_aas_document_hypotheses(result):
         signals = candidate.get("signal_codes")
         if (
             not isinstance(assumptions, list)
+            or any(type(value) is not str for value in assumptions)
+            or len(set(assumptions)) != len(assumptions)
             or not set(policy["assumptions"]).issubset(assumptions)
             or not isinstance(signals, list)
+            or any(type(value) is not str for value in signals)
+            or len(set(signals)) != len(signals)
             or not set(policy["outputs"]).issubset(signals)
         ):
             _reject("P1C_AAS_HYPOTHESIS_REQUIREMENTS_MISSING")
