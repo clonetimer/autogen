@@ -582,3 +582,140 @@ def compile_aas_grounded_mechanism_hints(result, *, document, goal, scope_metada
             "source_selected_plan_sha256":result["advisory_plan"]["plan_sha256"],
             "source_policy":GROUND_POLICY,
             "physical_truth_verified":False}
+
+
+COMPETITION_SCHEMA = "AAS-COMPETITION-PLAN/1"
+COMPETITION_HINTS = "phm.autogen.aas-competition-hints.v1"
+
+
+def compile_aas_competition_hints(result, *, source_result, document, goal,
+                                  scope_metadata, pipeline_study=None):
+    """Review-only requirements for EVERY admitted same-pair mechanism.
+
+    The original extraction receipt is required, not just a client-provided
+    selected subset. Hashes bind exact inputs but are not signatures, device
+    provenance, or independent physical validation. Model focus is ignored
+    as evidence; no estimator selection, training, or active execution.
+    """
+    if (not isinstance(result,Mapping) or result.get("schema")!=COMPETITION_SCHEMA
+        or result.get("status") not in ("REVIEW_REQUIRED","REVIEW_REQUIRED_NO_JOINT_SOLVER")
+        or result.get("reason")!="SAME_PAIR_ADMITTED"
+        or result.get("requires_operator_review") is not True
+        or result.get("focus_is_priority_not_evidence") is not True
+        or any(result.get(k) is not False for k in
+               ("focus_prunes_competitors","focus_changes_prior_weights","execution_authorized",
+                "semantic_truth_verified","physical_truth_verified","hypothesis_space_coverage_complete"))
+        or result.get("source_questions")!=[] or result.get("source_rejections")!=[]
+        or type(result.get("numerical_provider_calls")) is not int or result["numerical_provider_calls"]!=0):
+        _reject("P1C_AAS_COMPETITION_STATUS_OR_SAFETY_INVALID")
+    if (not isinstance(source_result,Mapping) or source_result.get("schema")!=GROUND_SCHEMA
+        or source_result.get("status")!="REVIEW_REQUIRED"
+        or source_result.get("questions")!=[] or source_result.get("rejections")!=[]
+        or source_result.get("requires_operator_review") is not True
+        or any(source_result.get(k) is not False for k in
+               ("execution_authorized","semantic_truth_verified","complete_document_coverage","complete_scope_verified"))):
+        _reject("P1C_AAS_COMPETITION_SOURCE_INVALID")
+    if (type(document) is not str or not 0<len(document)<=40000
+        or type(goal) is not str or not 0<len(goal)<=1200
+        or hashlib.sha256(document.encode("utf-8")).hexdigest()!=source_result.get("document_sha256")):
+        _reject("P1C_AAS_COMPETITION_DOCUMENT_INVALID")
+    keys={"equipment","goal","observations","time_column","label_column","context_column","observable_confirmed"}
+    if (not isinstance(scope_metadata,Mapping) or set(scope_metadata)!=keys
+        or scope_metadata.get("observable_confirmed") is not True or scope_metadata.get("goal")!=goal.strip()
+        or _digest(scope_metadata)!=source_result.get("scope_sha256")):
+        _reject("P1C_AAS_COMPETITION_SCOPE_INVALID")
+    obs=scope_metadata["observations"]
+    if not isinstance(obs,list) or not 1<=len(obs)<=24:
+        _reject("P1C_AAS_COMPETITION_OBSERVATIONS_INVALID")
+    channels={}
+    for i,row in enumerate(obs,1):
+        if (not isinstance(row,Mapping) or set(row)!={"name","unit"}
+            or any(type(row[k]) is not str or not row[k] for k in ("name","unit"))):
+            _reject("P1C_AAS_COMPETITION_OBSERVATIONS_INVALID")
+        cid="C"+str(i);channels[cid]={"id":cid,**row}
+    if len({c["name"] for c in channels.values()})!=len(channels):
+        _reject("P1C_AAS_COMPETITION_OBSERVATIONS_INVALID")
+    spans,pool=_validate_candidates(source_result,evidence_first=True)
+    if (result.get("source_evidence")!=spans
+        or any(s["end"]>len(document) or document[s["start"]:s["end"]]!=s["text"] for s in spans)
+        or any(channels.get(c[k]["id"])!=c[k] for c in pool for k in ("driver","response"))):
+        _reject("P1C_AAS_COMPETITION_SOURCE_BINDING_INVALID")
+    full_plan=source_result.get("advisory_plan")
+    _validate_plan(full_plan,pool)
+    receipt={"document_sha256":source_result["document_sha256"],"scope_sha256":source_result["scope_sha256"],
+             "candidate_sha256":_digest(pool),"plan_sha256":full_plan["plan_sha256"]}
+    if _digest(receipt)!=source_result.get("receipt_sha256"):
+        _reject("P1C_AAS_COMPETITION_SOURCE_RECEIPT_INVALID")
+    selected=result.get("competition_candidates")
+    ids=result.get("competition_candidate_ids")
+    if not isinstance(selected,list) or not 2<=len(selected)<=3 or any(not isinstance(c,Mapping) for c in selected):
+        _reject("P1C_AAS_COMPETITION_SUBSET_INVALID")
+    by_id={c["id"]:c for c in pool}
+    if (not isinstance(ids,list) or len(ids)!=len(selected)
+        or any(type(x) is not str or x not in by_id for x in ids) or len(set(ids))!=len(ids)
+        or selected!=[by_id[x] for x in ids]
+        or any(c["support_status"]!="TEXT_SUPPORTED" or c["contradictions"] for c in selected)
+        or len({c["family"] for c in selected})!=len(selected)):
+        _reject("P1C_AAS_COMPETITION_SUBSET_INVALID")
+    driver,response=selected[0]["driver"],selected[0]["response"]
+    if any(c["driver"]!=driver or c["response"]!=response for c in selected):
+        _reject("P1C_AAS_COMPETITION_PAIR_MISMATCH")
+    # Never accept a subset that hides another same-pair candidate, even when
+    # its binding and selected DAG have been rehashed consistently.
+    same_pair=[c for c in pool if c["driver"]==driver and c["response"]==response]
+    if selected!=same_pair:
+        _reject("P1C_AAS_COMPETITION_COMPETITOR_OMITTED")
+    name=response["name"]
+    pattern=(r"(?<![A-Za-z0-9_])"+re.escape(name)+r"(?![A-Za-z0-9_])") if name.isascii() else re.escape(name)
+    if not re.search(pattern,goal,re.I):
+        _reject("P1C_AAS_COMPETITION_RESPONSE_NOT_GROUNDED")
+    intent=result.get("intent")
+    if (not isinstance(intent,Mapping) or intent.get("negative_or_missing_intent") is not False
+        or intent.get("remaining_segment_boundary") is not False):
+        _reject("P1C_AAS_COMPETITION_INTENT_UNRESOLVED")
+    plan=result.get("review_plan")
+    _validate_plan(plan,selected)
+    available=result.get("numerical_adapter_available")
+    if type(available) is not bool or (result["status"]=="REVIEW_REQUIRED")!=available:
+        _reject("P1C_AAS_COMPETITION_ADAPTER_STATE_INVALID")
+    if available:
+        if ({c["family"] for c in selected}!={"lagged_response","saturation"} or len(spans)>24
+            or any(c["scope"]!="lagged" for c in selected if c["family"]=="lagged_response")
+            or any(c["scope"] not in ("all","conditional","unknown") for c in selected if c["family"]=="saturation")):
+            _reject("P1C_AAS_COMPETITION_ADAPTER_STATE_INVALID")
+        lag=next(c for c in selected if c["family"]=="lagged_response")
+        sat=next(c for c in selected if c["family"]=="saturation")
+        if (lag["simulator_contract"].get("model_scope")!="stable_scalar_first_order_integer_delay"
+            or sat["simulator_contract"].get("model_scope")!="two_sided_static_memoryless"):
+            _reject("P1C_AAS_COMPETITION_ADAPTER_STATE_INVALID")
+    binding={"schema":COMPETITION_SCHEMA,"document_sha256":source_result["document_sha256"],
+             "source_receipt_sha256":source_result["receipt_sha256"],"source_evidence_sha256":_digest(spans),
+             "scope_sha256":source_result["scope_sha256"],"goal_sha256":_digest(goal),
+             "candidate_pool_sha256":_digest(pool),"competitors_sha256":_digest(selected),
+             "review_plan_sha256":plan["plan_sha256"],"numerical_adapter_available":available}
+    if result.get("binding")!=binding or result.get("binding_sha256")!=_digest(binding):
+        _reject("P1C_AAS_COMPETITION_BINDING_MISMATCH")
+    validated={"document_sha256":binding["document_sha256"],"scope_sha256":binding["scope_sha256"],
+               "input_sha256":None,"receipt_sha256":binding["source_receipt_sha256"],
+               "candidate_count":len(selected),"candidates":selected}
+    hints=_compile_validated_hints(validated,pipeline_study,source_schema=GROUND_SCHEMA)
+    # Merge only requirements of the same directed pair and same category.
+    # Keep per-family consumers so a shared data request cannot erase a
+    # competitor-specific feature or change the candidate estimator family list.
+    merged={}
+    for hint in hints["candidate_hints"]:
+        for kind in ("feature_requirements","data_requirements"):
+            for code in hint[kind]:
+                merged.setdefault((kind,code),[]).append(hint["hypothesis_id"])
+    requirements=[{"kind":kind,"code":code,"candidate_ids":sorted(set(consumers)),
+                   "execution_authorized":False}
+                  for (kind,code),consumers in sorted(merged.items())]
+    return {**hints,"schema":COMPETITION_HINTS,"source_aas_schema":COMPETITION_SCHEMA,
+            "source_competition_binding_sha256":result["binding_sha256"],
+            "source_review_plan_sha256":plan["plan_sha256"],
+            "source_candidate_pool_count":len(pool),"competition_candidate_ids":ids,
+            "competition_requirements":requirements,
+            "per_candidate_requirement_count":sum(len(h["feature_requirements"])+len(h["data_requirements"]) for h in hints["candidate_hints"]),
+            "unique_requirement_count":len(requirements),
+            "focus_used_to_filter":False,"numerical_adapter_available":available,
+            "physical_truth_verified":False}
