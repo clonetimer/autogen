@@ -1,0 +1,63 @@
+name: P1-C R4.17 measured hydraulic feature comparison
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feat/aas-mechanism-hints-p1c']
+    paths:
+      - 'source_product/src/phm_design/industrial_contracts/r417_hydraulic_feature_study.py'
+      - 'source_product/tests/phm_design/test_r417_hydraulic_feature_study.py'
+      - '.github/workflows/p1c-r417-measured-hydraulic.yml'
+permissions:
+  contents: read
+jobs:
+  measured:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: clonetimer/torch_like
+          ref: 8d2916de81d003c398ebac3ef5ecff1487237583
+          path: upstream/torch_like
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned CPU evaluation dependencies
+        run: |
+          python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1 pandas==2.2.3 PyYAML==6.0.2 joblib==1.4.2 pytest==8.3.5
+          python -m pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install --no-deps -e upstream/torch_like
+      - name: Freeze protocol and verify feature/split tests before measured data
+        env:
+          PYTHONPATH: source_product/src
+        run: |
+          mkdir -p evidence
+          git rev-parse HEAD > evidence/revision.txt
+          git -C upstream/torch_like rev-parse HEAD > evidence/provider-revision.txt
+          python -m pip freeze > evidence/pip-freeze.txt
+          python -m pytest -q source_product/tests/phm_design/test_r417_hydraulic_feature_study.py
+          python -c 'import json; from phm_design.industrial_contracts.r417_hydraulic_feature_study import PROTOCOL; print(json.dumps(PROTOCOL,sort_keys=True,indent=2))' > evidence/frozen-protocol.json
+      - name: Download official UCI test rig measurements
+        run: |
+          curl -fL --retry 2 --max-time 180 'https://archive.ics.uci.edu/static/public/447/condition%2Bmonitoring%2Bof%2Bhydraulic%2Bsystems.zip' -o "$RUNNER_TEMP/hydraulic.zip"
+          sha256sum "$RUNNER_TEMP/hydraulic.zip" > evidence/archive-sha256.txt
+      - name: Equal-budget measured comparison using actual torch_like
+        env:
+          PYTHONPATH: source_product/src
+        run: |
+          set -o pipefail
+          python -m phm_design.industrial_contracts.r417_hydraulic_feature_study --archive "$RUNNER_TEMP/hydraulic.zip" --output evidence/paired-results.json | tee evidence/benchmark.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p1c-r417-measured-hydraulic-evidence
+          path: evidence/
+          retention-days: 30

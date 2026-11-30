@@ -1,0 +1,61 @@
+name: AAS P1-C mechanism hints bridge
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - feat/aas-mechanism-hints-p1c
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: source_product
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: clonetimer/AAS
+          ref: d9b0cfaa155df827811dcce155b2d3f8669453d7
+          path: upstream/aas
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: clonetimer/AAS
+          ref: cb03182f184fab309e13f9d6974b8b5ef0c79fe3
+          path: upstream/aas-product
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install test runner
+        run: python -m pip install pytest==9.0.2
+      - name: Generate actual pinned AAS R4.12 receipts
+        working-directory: upstream/aas
+        run: |
+          git rev-parse HEAD
+          PYTHONPATH=. python "$GITHUB_WORKSPACE/source_product/tests/phm_design/generate_aas_grounded_fixtures.py" "$GITHUB_WORKSPACE/evidence/aas-grounded-fixtures.json"
+      - name: Generate actual pinned AAS R4.15 competition receipts
+        working-directory: upstream/aas
+        run: PYTHONPATH=. python "$GITHUB_WORKSPACE/source_product/tests/phm_design/generate_aas_competition_fixtures.py" "$GITHUB_WORKSPACE/evidence/aas-competition-fixtures.json"
+      - name: Generate actual pinned AAS product workbench review bundles
+        working-directory: upstream/aas-product
+        run: PYTHONPATH=. python "$GITHUB_WORKSPACE/source_product/tests/phm_design/generate_aas_workbench_fixtures.py" "$GITHUB_WORKSPACE/evidence/aas-workbench-fixtures.json"
+      - name: Validate AAS P1-C legacy, grounded, competition and product mechanism bridges
+        run: python -m pytest -q -s tests/phm_design/test_aas_mechanism_bridge.py tests/phm_design/test_aas_grounded_mechanism_bridge.py tests/phm_design/test_aas_competition_bridge.py tests/phm_design/test_aas_workbench_bridge.py
+        env:
+          PYTHONPATH: src
+          AAS_GROUNDED_FIXTURES: ${{ github.workspace }}/evidence/aas-grounded-fixtures.json
+          AAS_COMPETITION_FIXTURES: ${{ github.workspace }}/evidence/aas-competition-fixtures.json
+          AAS_WORKBENCH_FIXTURES: ${{ github.workspace }}/evidence/aas-workbench-fixtures.json
+          AAS_COMPETITION_AUDIT: ${{ github.workspace }}/evidence/aas-competition-requirements-audit.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aas-grounded-receipts
+          path: evidence/
+          retention-days: 30
