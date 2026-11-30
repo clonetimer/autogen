@@ -23,6 +23,12 @@ jobs:
           ref: d9b0cfaa155df827811dcce155b2d3f8669453d7
           path: upstream/aas
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: clonetimer/AAS
+          ref: cb03182f184fab309e13f9d6974b8b5ef0c79fe3
+          path: upstream/aas-product
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -36,12 +42,16 @@ jobs:
       - name: Generate actual pinned AAS R4.15 competition receipts
         working-directory: upstream/aas
         run: PYTHONPATH=. python "$GITHUB_WORKSPACE/source_product/tests/phm_design/generate_aas_competition_fixtures.py" "$GITHUB_WORKSPACE/evidence/aas-competition-fixtures.json"
-      - name: Validate AAS P1-C legacy, grounded and competition mechanism bridges
-        run: python -m pytest -q -s tests/phm_design/test_aas_mechanism_bridge.py tests/phm_design/test_aas_grounded_mechanism_bridge.py tests/phm_design/test_aas_competition_bridge.py
+      - name: Generate actual pinned AAS product workbench review bundles
+        working-directory: upstream/aas-product
+        run: PYTHONPATH=. python "$GITHUB_WORKSPACE/source_product/tests/phm_design/generate_aas_workbench_fixtures.py" "$GITHUB_WORKSPACE/evidence/aas-workbench-fixtures.json"
+      - name: Validate AAS P1-C legacy, grounded, competition and product mechanism bridges
+        run: python -m pytest -q -s tests/phm_design/test_aas_mechanism_bridge.py tests/phm_design/test_aas_grounded_mechanism_bridge.py tests/phm_design/test_aas_competition_bridge.py tests/phm_design/test_aas_workbench_bridge.py
         env:
           PYTHONPATH: src
           AAS_GROUNDED_FIXTURES: ${{ github.workspace }}/evidence/aas-grounded-fixtures.json
           AAS_COMPETITION_FIXTURES: ${{ github.workspace }}/evidence/aas-competition-fixtures.json
+          AAS_WORKBENCH_FIXTURES: ${{ github.workspace }}/evidence/aas-workbench-fixtures.json
           AAS_COMPETITION_AUDIT: ${{ github.workspace }}/evidence/aas-competition-requirements-audit.json
       - uses: actions/upload-artifact@v4
         if: always()
