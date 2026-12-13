@@ -8,6 +8,8 @@ on:
   pull_request:
     branches:
       - feature/industrial-v10-mechanism-graph
+      - feature/mechanism-graph-binding-p1c
+      - feature/mechanism-tensor-contract-p2
     paths:
       - "source_product/src/phm_design/mechanism_component*.py"
       - "source_product/src/phm_design/mechanism_graph_binding.py"
