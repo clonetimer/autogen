@@ -124,6 +124,62 @@ def test_topology_compiler_rejects_unknown_dependencies_and_cycles():
         raise AssertionError("cycle accepted")
 
 
+
+def test_topology_compiler_rejects_unselected_dependency_sources():
+    decision = _eligible_transient()
+    try:
+        compile_topology(
+            [decision],
+            {"not_selected": ["transient_tcn"]},
+        )
+    except ContractError as exc:
+        assert "DEPENDENCY_SOURCE_NOT_SELECTED" in str(exc)
+    else:
+        raise AssertionError("unselected dependency source accepted")
+
+
+def test_topology_compiler_rejects_duplicate_and_self_dependencies():
+    decision = _eligible_transient()
+    for dependencies, expected in (
+        ({"transient_tcn": ["transient_tcn"]}, "SELF_DEPENDENCY"),
+        ({"transient_tcn": ["missing", "missing"]}, "DUPLICATE_DEPENDENCY"),
+    ):
+        try:
+            compile_topology([decision], dependencies)
+        except ContractError as exc:
+            assert expected in str(exc)
+        else:
+            raise AssertionError(f"{expected} accepted")
+
+
+def test_topology_compiler_rejects_duplicate_component_decisions():
+    decision = _eligible_transient()
+    try:
+        compile_topology([decision, decision], {})
+    except ContractError as exc:
+        assert "DUPLICATE_COMPONENT_DECISION" in str(exc)
+    else:
+        raise AssertionError("duplicate component decision accepted")
+
+
+def test_component_cost_rejects_boolean_and_nonfinite_values():
+    import math
+    raw = {
+        "component_id": "bad_cost", "capabilities": ["x"], "required_relations": [],
+        "supported_tasks": ["classification"], "min_channels": 1, "max_channels": 4,
+        "evidence_required": [], "applicable_conditions": {}, "input_contract": {},
+        "output_contract": {}, "limitations": [], "cost": {"max_latency_ms": True},
+    }
+    for value in (True, float("nan"), float("inf"), -1.0):
+        raw["cost"] = {"max_latency_ms": value}
+        try:
+            ComponentSpec.from_dict(raw)
+        except ContractError as exc:
+            assert "cost" in str(exc)
+        else:
+            raise AssertionError(f"invalid cost accepted: {value!r}")
+
+
 def test_component_contract_rejects_invalid_channel_bounds():
     raw = {
         "component_id": "bad", "capabilities": ["x"], "required_relations": [],
