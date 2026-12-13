@@ -1,6 +1,9 @@
 name: Mechanism neural component contract
 
 on:
+  push:
+    branches:
+      - feature/mechanism-graph-binding-p1c
   pull_request:
     branches:
       - feature/industrial-v10-mechanism-graph
