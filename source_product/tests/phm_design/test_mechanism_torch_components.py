@@ -69,3 +69,28 @@ def test_state_dict_save_reload_prediction_parity():
     restored.eval()
     actual = restored(x)
     assert torch.equal(expected, actual)
+
+
+def test_all_trainable_components_preserve_state_dict_prediction_parity():
+    torch.manual_seed(19)
+    adjacency = torch.tensor([[0., 1.], [1., 0.]])
+    cases = [
+        ("slow_dynamics_ssm", {"input_channels": 2, "hidden_size": 4}, (torch.randn(2, 8, 2),)),
+        ("transient_tcn", {"input_channels": 2, "hidden_size": 4}, (torch.randn(2, 8, 2),)),
+        ("multiscale_temporal", {"input_channels": 2, "hidden_size": 4}, (torch.randn(2, 8, 2),)),
+        ("equipment_topology_gnn", {"node_features": 3, "hidden_size": 4},
+         (torch.randn(2, 2, 3), adjacency)),
+        ("conditional_state_transition", {"state_size": 2, "command_size": 1, "hidden_size": 4},
+         (torch.randn(2, 8, 2), torch.randn(2, 8, 1))),
+        ("shared_group_encoder", {"input_channels": 2, "hidden_size": 4, "groups": ((0,), (1,))},
+         (torch.randn(2, 8, 2),)),
+        ("physics_residual_learner", {"channels": 2, "hidden_size": 4},
+         (torch.randn(2, 8, 2), torch.randn(2, 8, 2))),
+    ]
+    for component_id, configuration, inputs in cases:
+        original = build_component(component_id, **configuration).eval()
+        expected = original(*inputs)
+        restored = build_component(component_id, **configuration).eval()
+        restored.load_state_dict(original.state_dict(), strict=True)
+        actual = restored(*inputs)
+        assert torch.equal(expected, actual), component_id
