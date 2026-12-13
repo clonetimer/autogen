@@ -6,7 +6,9 @@ on:
       - feature/industrial-v10-mechanism-graph
     paths:
       - "source_product/src/phm_design/mechanism_component*.py"
+      - "source_product/src/phm_design/mechanism_graph_binding.py"
       - "source_product/tests/phm_design/test_mechanism_component_contract.py"
+      - "source_product/tests/phm_design/test_mechanism_graph_binding.py"
       - ".github/workflows/mechanism-neural-component-contract.yml"
   workflow_dispatch:
 
@@ -25,4 +27,4 @@ jobs:
       - name: Run mechanism component protocol tests
         env:
           PYTHONPATH: source_product/src
-        run: python -m pytest -q source_product/tests/phm_design/test_mechanism_component_contract.py
+        run: python -m pytest -q source_product/tests/phm_design/test_mechanism_component_contract.py source_product/tests/phm_design/test_mechanism_graph_binding.py
