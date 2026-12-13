@@ -6,6 +6,7 @@ infer physical causality, or promote a candidate architecture.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 from typing import Any, Iterable, Mapping, Sequence
 
 
@@ -43,7 +44,9 @@ class ComponentSpec:
         if not isinstance(component_id, str) or not component_id.strip():
             raise ContractError("component_id must be a non-empty string")
         low, high = value["min_channels"], value["max_channels"]
-        if not isinstance(low, int) or not isinstance(high, int) or low < 1 or high < low:
+        if (isinstance(low, bool) or isinstance(high, bool)
+                or not isinstance(low, int) or not isinstance(high, int)
+                or low < 1 or high < low):
             raise ContractError("invalid channel bounds")
         for key in ("capabilities", "required_relations", "supported_tasks", "evidence_required"):
             items = value[key]
@@ -54,6 +57,9 @@ class ComponentSpec:
                 raise ContractError(f"{key} must be an object")
         if not isinstance(value["limitations"], (list, tuple)) or any(not isinstance(x, str) for x in value["limitations"]):
             raise ContractError("limitations must be a list of strings")
+        costs = {str(k): float(v) for k, v in value["cost"].items()}
+        if any(not math.isfinite(v) or v < 0 for v in costs.values()):
+            raise ContractError("cost values must be finite and non-negative")
         return cls(
             component_id=component_id,
             capabilities=frozenset(value["capabilities"]),
@@ -66,7 +72,7 @@ class ComponentSpec:
             input_contract=dict(value["input_contract"]),
             output_contract=dict(value["output_contract"]),
             limitations=tuple(value["limitations"]),
-            cost={str(k): float(v) for k, v in value["cost"].items()},
+            cost=costs,
         )
 
 
@@ -121,6 +127,10 @@ def match_component(
     evidence = frozenset(evidence_kinds)
     conditions = dict(available_conditions or {})
     limits = dict(resource_limits or {})
+    if isinstance(channel_count, bool) or not isinstance(channel_count, int) or channel_count < 1:
+        raise ContractError("channel_count must be a positive integer")
+    if isinstance(sample_count, bool) or not isinstance(sample_count, int) or sample_count < 0:
+        raise ContractError("sample_count must be a non-negative integer")
 
     matched = tuple(sorted(needs & spec.capabilities))
     missing = tuple(sorted(needs - spec.capabilities))
@@ -140,7 +150,13 @@ def match_component(
         if key not in conditions or conditions[key] != expected:
             refusals.append(f"CONDITION_NOT_MET:{key}")
     for key, maximum in spec.cost.items():
-        if key in limits and maximum > float(limits[key]):
+        if key not in limits:
+            refusals.append(f"RESOURCE_BUDGET_UNDECLARED:{key}")
+            continue
+        budget = limits[key]
+        if isinstance(budget, bool) or not isinstance(budget, (int, float)) or not math.isfinite(float(budget)) or budget < 0:
+            refusals.append(f"RESOURCE_BUDGET_INVALID:{key}")
+        elif maximum > float(budget):
             refusals.append(f"RESOURCE_LIMIT_EXCEEDED:{key}")
     if missing_relations:
         refusals.append("REQUIRED_RELATION_MISSING")
