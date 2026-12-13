@@ -57,9 +57,14 @@ class ComponentSpec:
                 raise ContractError(f"{key} must be an object")
         if not isinstance(value["limitations"], (list, tuple)) or any(not isinstance(x, str) for x in value["limitations"]):
             raise ContractError("limitations must be a list of strings")
-        costs = {str(k): float(v) for k, v in value["cost"].items()}
-        if any(not math.isfinite(v) or v < 0 for v in costs.values()):
-            raise ContractError("cost values must be finite and non-negative")
+        costs = {}
+        for key, raw_cost in value["cost"].items():
+            if isinstance(raw_cost, bool) or not isinstance(raw_cost, (int, float)):
+                raise ContractError("cost values must be numeric")
+            numeric_cost = float(raw_cost)
+            if not math.isfinite(numeric_cost) or numeric_cost < 0:
+                raise ContractError("cost values must be finite and non-negative")
+            costs[str(key)] = numeric_cost
         return cls(
             component_id=component_id,
             capabilities=frozenset(value["capabilities"]),
@@ -185,22 +190,38 @@ def compile_topology(
     dependencies: Mapping[str, Sequence[str]],
 ) -> dict[str, Any]:
     """Compile eligible components into a deterministic DAG or refuse."""
+    component_ids = [d.component_id for d in decisions]
+    if len(component_ids) != len(set(component_ids)):
+        raise ContractError("DUPLICATE_COMPONENT_DECISION")
     eligible = {d.component_id for d in decisions if d.eligible}
     if not eligible:
         raise ContractError("NO_ELIGIBLE_COMPONENTS")
-    if len(eligible) != sum(1 for d in decisions if d.eligible):
-        raise ContractError("DUPLICATE_ELIGIBLE_COMPONENT")
+    unselected_sources = set(dependencies) - eligible
+    if unselected_sources:
+        raise ContractError(
+            f"DEPENDENCY_SOURCE_NOT_SELECTED:{','.join(sorted(unselected_sources))}"
+        )
+    normalized_dependencies: dict[str, tuple[str, ...]] = {}
+    for component, deps in dependencies.items():
+        if isinstance(deps, (str, bytes)) or not isinstance(deps, Sequence):
+            raise ContractError(f"DEPENDENCIES_MUST_BE_SEQUENCE:{component}")
+        if any(not isinstance(dep, str) or not dep for dep in deps):
+            raise ContractError(f"INVALID_DEPENDENCY_ID:{component}")
+        if len(deps) != len(set(deps)):
+            raise ContractError(f"DUPLICATE_DEPENDENCY:{component}")
+        if component in deps:
+            raise ContractError(f"SELF_DEPENDENCY:{component}")
+        normalized_dependencies[component] = tuple(deps)
     unknown = {
         dependency
-        for component, deps in dependencies.items()
-        if component in eligible
+        for deps in normalized_dependencies.values()
         for dependency in deps
         if dependency not in eligible
     }
     if unknown:
         raise ContractError(f"DEPENDENCY_NOT_SELECTED:{','.join(sorted(unknown))}")
 
-    incoming = {node: set(dependencies.get(node, ())) for node in eligible}
+    incoming = {node: set(normalized_dependencies.get(node, ())) for node in eligible}
     ready = sorted(node for node, deps in incoming.items() if not deps)
     order: list[str] = []
     while ready:
@@ -221,7 +242,7 @@ def compile_topology(
         "edges": [
             {"from": dependency, "to": component}
             for component in order
-            for dependency in sorted(dependencies.get(component, ()))
+            for dependency in sorted(normalized_dependencies.get(component, ()))
         ],
         "training_performed": False,
         "production_approved": False,
