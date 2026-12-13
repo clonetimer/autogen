@@ -29,3 +29,14 @@ The archive's `verification.json` reports 2,693 full-suite passes, 284 mechanism
 ## Current transport limitation
 
 The source archive is attached to the originating ChatGPT conversation, but this GitHub write path accepts repository text/blob/tree objects rather than that attachment as a file reference. The Git runtime in the current execution environment cannot resolve `github.com`. Therefore this commit records immutable source identity and integration requirements; it does **not** claim that the 215-file V10 patch has been pushed or applied.
+
+
+## Local integration path
+
+Because the current GitHub connector cannot transfer the conversation ZIP as a Git blob, a guarded PowerShell helper is provided at `scripts/apply_industrial_v10.ps1`. From a clean local clone of `clonetimer/autogen`, run:
+
+```powershell
+./scripts/apply_industrial_v10.ps1 -PatchPath "C:\path\to\autogen-v10-work\patches\autogen-industrial-v10.patch" -Push
+```
+
+The helper verifies the exact main SHA and patch SHA-256, checks the patch before applying, runs the full V10 pytest suite using uv, and only then commits and optionally pushes the existing integration branch. It stops without committing/pushing if any precondition or test fails. It does not merge or publish a release.
