@@ -10,6 +10,7 @@ This branch is the isolated integration target for the user-supplied `autogen-in
 - Preview package: `phm-design 0.8.0+industrial.10`
 - Mainline base declared by the archive: `368bb7c9db0936feb07730e86bb4a8efcc00c7bf`
 - Mainline patch: `patches/autogen-industrial-v10.patch` (1,899,052 bytes; SHA-256 `bdd1d9062feb16572e2df1885f84888d058b70dc3c84899da01d96a64cc8d613`)
+- Patch inventory: 215 file diffs (204 additions, 11 modifications, 0 deletions); the archive's mainline patch is the selected integration route.
 - V9-to-V10 patch: `patches/autogen-industrial-v9-to-v10.patch` (194,360 bytes; SHA-256 `15afb0c7fd76f80881911316c13af4a3bf515891bd1b1a23b768d2343675c3da`)
 
 ## Supplied verification claims
@@ -22,6 +23,7 @@ The archive's `verification.json` reports 2,693 full-suite passes, 284 mechanism
 - V10 is research/development preview only; `production_approved=false`.
 - Statistical association is not causal evidence; hypotheses and observations do not become verified physical relations.
 - No diagnostic model training or diagnostic-performance measurement is included in V10.
+- GitHub lookup of the archive-declared source commit `5a00f2b4a536c9790a6bdb5a6e580fc70734d96c` returned `No commit found for SHA`; source-branch provenance is therefore not independently established in this repository.
 - The complete source patch still must be applied and reviewed against the declared mainline base before this branch can be described as containing V10 implementation.
 
 ## Current transport limitation
