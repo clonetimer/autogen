@@ -127,7 +127,7 @@ def match_graph_component(
         # Evidence is bound per edge: a document on an unrelated edge cannot
         # upgrade a hypothesis-only control/transfer edge.
         if relation_has_reviewed_evidence:
-            relation_kinds.add(str(relation.get("kind", ""))
+            relation_kinds.add(str(relation.get("kind", "")))
 
     if not requested_information_needs:
         raise GraphBindingError("INFORMATION_NEEDS_REQUIRED")
