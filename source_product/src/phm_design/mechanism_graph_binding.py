@@ -113,7 +113,7 @@ def match_graph_component(
         relation_evidence = relation.get("evidence")
         if not isinstance(relation_evidence, list) or not relation_evidence:
             raise GraphBindingError(f"RELATION_EVIDENCE_REQUIRED:{relation_id}")
-        relation_kinds.add(str(relation.get("kind", "")))
+        relation_has_reviewed_evidence = False
         for evidence_id in relation_evidence:
             item = evidence.get(evidence_id)
             if item is None:
@@ -121,8 +121,13 @@ def match_graph_component(
             # Proposed hypotheses cannot satisfy a reviewed evidence gate.
             if item.get("scope") != "REFERENCE" or item.get("kind") not in {"document", "observation"}:
                 continue
+            relation_has_reviewed_evidence = True
             accepted_evidence_ids.add(evidence_id)
             evidence_kinds.add(item["kind"])
+        # Evidence is bound per edge: a document on an unrelated edge cannot
+        # upgrade a hypothesis-only control/transfer edge.
+        if relation_has_reviewed_evidence:
+            relation_kinds.add(str(relation.get("kind", ""))
 
     if not requested_information_needs:
         raise GraphBindingError("INFORMATION_NEEDS_REQUIRED")
