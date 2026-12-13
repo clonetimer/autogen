@@ -16,6 +16,7 @@ def test_topology_gnn_requires_documented_device_topology():
         spec, information_needs={"equipment_topology", "spatial_dependency"},
         relation_kinds={"contains", "measures"}, evidence_kinds={"document"},
         task="localization", channel_count=12, sample_count=500,
+    resource_limits={"max_parameters": 5000000, "max_latency_ms": 500},
     )
     assert decision.eligible and decision.score == 1.0
 
@@ -26,6 +27,7 @@ def test_statistical_association_cannot_substitute_for_physical_topology():
         spec, information_needs={"equipment_topology"}, relation_kinds={"association"},
         evidence_kinds={"observation"}, task="localization", channel_count=12,
         sample_count=500,
+    resource_limits={"max_parameters": 5000000, "max_latency_ms": 500},
     )
     assert not decision.eligible
     assert "REQUIRED_RELATION_MISSING" in decision.refusals
@@ -38,6 +40,7 @@ def test_slow_dynamics_requires_enough_samples():
         spec, information_needs={"slow_dynamics", "long_memory"},
         relation_kinds={"transfer"}, evidence_kinds={"document"},
         task="classification", channel_count=4, sample_count=64,
+    resource_limits={"max_parameters": 5000000, "max_latency_ms": 500},
     )
     assert not decision.eligible
     assert "INSUFFICIENT_SAMPLES" in decision.refusals
@@ -54,12 +57,25 @@ def test_resource_overrun_fails_closed():
     assert "RESOURCE_LIMIT_EXCEEDED:max_latency_ms" in decision.refusals
 
 
+def test_missing_resource_budget_fails_closed():
+    spec = default_component_registry().get("transient_tcn")
+    decision = match_component(
+        spec, information_needs={"transient"}, relation_kinds=set(),
+        evidence_kinds={"observation"}, task="classification", channel_count=4,
+        sample_count=100,
+    )
+    assert not decision.eligible
+    assert "RESOURCE_BUDGET_UNDECLARED:max_parameters" in decision.refusals
+    assert "RESOURCE_BUDGET_UNDECLARED:max_latency_ms" in decision.refusals
+
+
 def _eligible_transient():
     return match_component(
         default_component_registry().get("transient_tcn"),
         information_needs={"transient"}, relation_kinds=set(),
         evidence_kinds={"observation"}, task="classification", channel_count=4,
         sample_count=100,
+    resource_limits={"max_parameters": 5000000, "max_latency_ms": 500},
     )
 
 
@@ -69,6 +85,7 @@ def test_topology_compiler_is_deterministic_and_does_not_train():
         information_needs={"residual_learning"}, relation_kinds={"derives"},
         evidence_kinds={"document", "observation"}, task="classification",
         channel_count=4, sample_count=100,
+    resource_limits={"max_parameters": 5000000, "max_latency_ms": 500},
     )
     topology = compile_topology(
         [_eligible_transient(), residual],
@@ -93,6 +110,7 @@ def test_topology_compiler_rejects_unknown_dependencies_and_cycles():
         information_needs={"multi_scale"}, relation_kinds=set(),
         evidence_kinds={"observation"}, task="classification", channel_count=4,
         sample_count=100,
+    resource_limits={"max_parameters": 5000000, "max_latency_ms": 500},
     )
     try:
         compile_topology(
