@@ -132,3 +132,26 @@ def test_duplicate_graph_ids_are_rejected():
     graph["channels"].append(dict(graph["channels"][0]))
     with pytest.raises(GraphBindingError, match="DUPLICATE_CHANNEL_ID"):
         _call(graph)
+
+
+
+def test_graph_binding_rejects_cross_namespace_id_collision():
+    graph = _graph()
+    graph["entities"].append({"id": "pressure", "label": "Collision", "kind": "sensor"})
+    with pytest.raises(GraphBindingError, match="CROSS_NAMESPACE_ID_COLLISION"):
+        _call(graph)
+
+
+def test_graph_binding_rejects_duplicate_selected_ids_and_string_needs():
+    graph = _graph()
+    with pytest.raises(GraphBindingError, match="DUPLICATE_SELECTED_CHANNEL_ID"):
+        _call(graph, channel_ids=("pressure", "pressure"))
+    with pytest.raises(GraphBindingError, match="INVALID_INFORMATION_NEEDS"):
+        match_graph_component(
+            graph, default_component_registry().get("slow_dynamics_ssm"),
+            requested_information_needs="slow_dynamics",
+            selected_channel_ids=("pressure", "command"),
+            selected_relation_ids=("r-transfer",), data_role="TRAIN",
+            split_digest="a" * 64, sample_count=512, task="classification",
+            resource_limits={"max_parameters": 5000000, "max_latency_ms": 500},
+        )
