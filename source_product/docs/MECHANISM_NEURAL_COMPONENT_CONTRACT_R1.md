@@ -32,13 +32,13 @@ These eight entries are initial candidate specifications, not claims that the co
 
 A match receipt should preserve the exact input graph summary and evidence references in the calling layer. The matcher itself only sees declared evidence kinds; it does not authenticate source documents or validate their hashes. The caller must bind evidence IDs, source spans, graph digest, dataset role and split digest before using the decision in a study.
 
-Hard refusals include unsupported task, channel count outside bounds, insufficient samples, unmet applicability condition, missing required relation, missing required evidence, no capability overlap, and resource ceiling exceeded. The matcher is deterministic and does not call an LLM.
+Hard refusals include unsupported task, invalid channel/sample counts, channel count outside bounds, insufficient samples, unmet applicability condition, missing required relation, missing required evidence, no capability overlap, undeclared resource budgets, invalid resource budgets, and resource ceiling exceeded. Every resource dimension declared by a component (for example, maximum parameters and latency) must have an explicit finite non-negative caller budget; omission is not interpreted as unlimited capacity. The matcher is deterministic and does not call an LLM.
 
 ## Topology compilation
 
 The compiler accepts a dependency DAG only. It does not guess tensor shapes or silently insert projections. The input/output contracts are emitted as component metadata for a subsequent shape/type checker. Cycles and dependencies on unselected components are rejected.
 
-The emitted topology has `status=DESIGN_ONLY`, `training_performed=false`, and `production_approved=false`. Training, fit-budget accounting, fold-local preprocessing, group isolation, sealed validation and candidate selection remain separate gates.
+The emitted topology has `status=DESIGN_ONLY`, `training_performed=false`, and `production_approved=false`. Component eligibility requires explicit resource budgets for every declared cost dimension; matching without a budget is refused. Training, fit-budget accounting, fold-local preprocessing, group isolation, sealed validation and candidate selection remain separate gates.
 
 ## Required next increments
 
