@@ -78,7 +78,23 @@ def match_graph_component(
     channels = _index_unique(graph.get("channels"), "channel")
     evidence = _index_unique(graph.get("evidence"), "evidence")
     relations = _index_unique(graph.get("relations", []), "relation")
+    namespace_collisions = set(entities) & set(channels)
+    if namespace_collisions:
+        raise GraphBindingError(
+            f"CROSS_NAMESPACE_ID_COLLISION:{','.join(sorted(namespace_collisions))}"
+        )
     known_nodes = set(entities) | set(channels)
+
+    if len(selected_channel_ids) != len(set(selected_channel_ids)):
+        raise GraphBindingError("DUPLICATE_SELECTED_CHANNEL_ID")
+    if len(selected_relation_ids) != len(set(selected_relation_ids)):
+        raise GraphBindingError("DUPLICATE_SELECTED_RELATION_ID")
+    if isinstance(requested_information_needs, (str, bytes)) or not all(
+        isinstance(item, str) and item for item in requested_information_needs
+    ):
+        raise GraphBindingError("INVALID_INFORMATION_NEEDS")
+    if not isinstance(resource_limits, Mapping):
+        raise GraphBindingError("RESOURCE_LIMITS_MUST_BE_OBJECT")
 
     selected_channels = tuple(sorted(set(selected_channel_ids)))
     if not selected_channels:
