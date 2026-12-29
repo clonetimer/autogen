@@ -14,6 +14,8 @@ PHM AutoDesign designs and qualifies multi-family compositional diagnostic netwo
 
 [中文操作指南与数据合同](source_product/docs/INDUSTRIAL_PHM_CN.md) · [合成示例生成器](source_product/examples/industrial_phm/make_example.py)
 
+[机理驱动的组件选型与分类组网](source_product/docs/MECHANISM_SELECTION_CN.md)将训练段观测与机理关系一起用于选型。运行合成给料机示例可复核四台训练设备的共同候选、网络连线、参数更新和重载一致性。
+
 第十阶段提供[工业设备机理知识协议与信息关系图](source_product/docs/MECHANISM_CN.md)。从设备与通道字典、拓扑、公式和分段波形构图，保留证据范围。按同刻重建目标遮挡近重复与派生信息，在剩余通道中重选输入。可先运行[换热回路示例](source_product/examples/mechanism/card.json)。
 
 第九阶段支持[无标签波形的信息结构发现与自监督任务自动设计](source_product/docs/DISCOVERY_CN.md)。从同步 CSV 识别重复、时滞、通道关联与周期候选，在训练段设计预测、遮挡重建、跨通道估计和读数变化任务，分段验证并输出可回放的模型与离线看板。

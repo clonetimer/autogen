@@ -9,7 +9,7 @@ This adapter consumes the V10 phm.autogen.mechanism.v1 knowledge-card shape and 
 - Graph entity, channel, evidence and relation IDs must be unique within their respective namespaces.
 - Only channels explicitly marked use=input and with a known role can enter the candidate input set. Excluded/review-only/unknown channels are refused.
 - Every selected relation must resolve all endpoint IDs and evidence IDs. Channel endpoints must belong to the selected channel set.
-- A relation contributes its relation kind to matching only when that same relation has at least one REFERENCE evidence item of kind document or observation. A document attached to an unrelated edge cannot upgrade a hypothesis-only control/transfer edge.
+- A relation contributes its relation kind to matching only when V10 validates the complete card and compiles that edge as documented REFERENCE. Include condition channels in the selection. Mixed hypotheses and retrospective observations cannot qualify the edge. A document attached to an unrelated edge cannot upgrade a hypothesis-only control/transfer edge.
 - PROPOSED hypotheses and RETROSPECTIVE evidence are retained in the source graph but cannot satisfy the reviewed evidence gate in this first adapter.
 - Design is TRAIN-only. The caller must provide a SHA-256 split digest from its governed dataset manifest. VALIDATION/FINAL roles are rejected.
 - The receipt records the canonical graph digest, exact selected IDs, accepted evidence IDs, task, sample count, resource limits and match decision.
@@ -22,4 +22,4 @@ The adapter currently accepts the knowledge-card schema phm.autogen.mechanism.v1
 
 ## Validation
 
-Focused tests cover valid binding, edge-local evidence, proposed hypothesis refusal, unknown/excluded channels, unresolved endpoints/evidence, split-role refusal, schema mismatch and duplicate IDs. This does not demonstrate V10 source integration until the complete V10 patch is applied to the dedicated integration branch and tested against the actual V10 files.
+Focused tests cover valid binding, edge-local evidence, proposed hypothesis refusal, unknown/excluded channels, unresolved endpoints/evidence, split-role refusal, schema mismatch and duplicate IDs. The separate [TRAIN selection entry point](MECHANISM_SELECTION_CN.md) recomputes the V10 graph and observations from the card and a segmented training prefix.

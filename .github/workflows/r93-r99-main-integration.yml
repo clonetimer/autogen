@@ -5,6 +5,7 @@ on:
     paths:
       - 'README.md'
       - 'source_product/src/phm_design/mechanism/**'
+      - 'source_product/src/phm_design/mechanism_*.py'
       - 'source_product/tests/phm_design/test_mechanism_*.py'
       - 'source_product/examples/mechanism/**'
       - 'source_product/scripts/*mechanism*.py'
@@ -84,6 +85,8 @@ jobs:
         env:
           PYTHONPATH: src
       - name: Industrial offline PHM regression without optional providers
+        env:
+          PYTHONPATH: src
         shell: python
         run: |
           from pathlib import Path

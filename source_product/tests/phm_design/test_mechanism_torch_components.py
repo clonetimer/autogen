@@ -1,5 +1,6 @@
 import pytest
-import torch
+
+torch = pytest.importorskip("torch")
 
 from phm_design.mechanism_torch_components import (
     ComponentBuildError, build_component,

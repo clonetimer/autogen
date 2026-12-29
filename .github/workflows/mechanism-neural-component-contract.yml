@@ -5,16 +5,16 @@ on:
     branches:
       - feature/mechanism-graph-binding-p1c
       - feature/mechanism-tensor-contract-p2
+      - feature/mechanism-v10-selection
   pull_request:
     branches:
       - feature/industrial-v10-mechanism-graph
+      - main
     paths:
-      - "source_product/src/phm_design/mechanism_component*.py"
-      - "source_product/src/phm_design/mechanism_graph_binding.py"
-      - "source_product/src/phm_design/mechanism_tensor_contract.py"
-      - "source_product/tests/phm_design/test_mechanism_component_contract.py"
-      - "source_product/tests/phm_design/test_mechanism_graph_binding.py"
-      - "source_product/tests/phm_design/test_mechanism_tensor_contract.py"
+      - "source_product/src/phm_design/mechanism/**"
+      - "source_product/src/phm_design/mechanism_*.py"
+      - "source_product/tests/phm_design/test_mechanism_*.py"
+      - "source_product/scripts/run_mechanism_selection.py"
       - ".github/workflows/mechanism-neural-component-contract.yml"
   workflow_dispatch:
 
@@ -29,8 +29,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: python -m pip install --disable-pip-version-check pytest
+      - run: python -m pip install --disable-pip-version-check pytest==9.0.2 numpy==2.3.5 scikit-learn==1.8.0
+      - run: python -m pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
       - name: Run mechanism component protocol tests
+        working-directory: source_product
         env:
-          PYTHONPATH: source_product/src
-        run: python -m pytest -q source_product/tests/phm_design/test_mechanism_component_contract.py source_product/tests/phm_design/test_mechanism_graph_binding.py source_product/tests/phm_design/test_mechanism_tensor_contract.py
+          PYTHONPATH: src
+          OMP_NUM_THREADS: '1'
+        run: |
+          python -c "import torch"
+          python -m pytest -q tests/phm_design/test_mechanism_*.py
+          python -m scripts.run_mechanism_selection --out feeder-ci
