@@ -137,7 +137,7 @@ console.log(JSON.stringify(draft));
 """
     preamble = "const r=" + json.dumps(review) + ",initial=" + json.dumps(blank_annotations(review))
     code = js.split("const $=")[0] + "\n" + preamble + ";\n" + checks
-    output = subprocess.run([node], input=code, text=True, capture_output=True, check=True)
+    output = subprocess.run([node], input=code, encoding="utf-8", capture_output=True, check=True)
     result = check_annotations(review, json.loads(output.stdout))
     assert result["counts"] == {"UNKNOWN": 1, "RECHECK": 0, "CONFIRMED": 2}
     assert not result["training_ready"]
