@@ -1,0 +1,236 @@
+{
+  "schema": "phm.autogen.mechanism.v1",
+  "id": "loop",
+  "title": "换热回路 · 合成示例",
+  "context": "合成数据，采集时钟同步。仅用于演示编译和遮挡。",
+  "split": "首 128 行用于构图，剩余 32 行留出。",
+  "entities": [
+    {
+      "id": "plant",
+      "label": "试验台",
+      "kind": "bench"
+    },
+    {
+      "id": "exchanger",
+      "label": "换热器",
+      "kind": "heat_exchanger"
+    }
+  ],
+  "channels": [
+    {
+      "id": "T_in",
+      "label": "进水温度",
+      "unit": "℃",
+      "hz": 1,
+      "role": "sensor",
+      "use": "input",
+      "quantity": "temperature"
+    },
+    {
+      "id": "T_out",
+      "label": "出水温度",
+      "unit": "℃",
+      "hz": 1,
+      "role": "sensor",
+      "use": "input",
+      "quantity": "temperature"
+    },
+    {
+      "id": "delta",
+      "label": "进出水温差",
+      "unit": "K",
+      "hz": 1,
+      "role": "derived",
+      "use": "input",
+      "quantity": "temperature_difference"
+    },
+    {
+      "id": "backup",
+      "label": "进水温度转发值",
+      "unit": "℃",
+      "hz": 1,
+      "role": "sensor",
+      "use": "input",
+      "quantity": "temperature"
+    },
+    {
+      "id": "run",
+      "label": "运行命令",
+      "unit": "0–1",
+      "hz": 1,
+      "role": "command",
+      "use": "input",
+      "quantity": "binary"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "spec",
+      "kind": "document",
+      "source": "合成试验台通道定义",
+      "scope": "REFERENCE",
+      "note": "温差为进水减出水。转发信号来自同一测点。"
+    },
+    {
+      "id": "guess",
+      "kind": "hypothesis",
+      "source": "示例建模假设",
+      "scope": "PROPOSED",
+      "note": "命令与温度的响应时间未知。"
+    }
+  ],
+  "relations": [
+    {
+      "id": "e0",
+      "kind": "contains",
+      "inputs": [
+        "plant"
+      ],
+      "outputs": [
+        "exchanger"
+      ],
+      "evidence": [
+        "spec"
+      ],
+      "condition": "合成稳态采样",
+      "note": "教学示例，适用范围仅限本卡。"
+    },
+    {
+      "id": "e1",
+      "kind": "measures",
+      "inputs": [
+        "exchanger"
+      ],
+      "outputs": [
+        "T_in"
+      ],
+      "evidence": [
+        "spec"
+      ],
+      "condition": "合成稳态采样",
+      "note": "教学示例，适用范围仅限本卡。"
+    },
+    {
+      "id": "e2",
+      "kind": "measures",
+      "inputs": [
+        "exchanger"
+      ],
+      "outputs": [
+        "T_out"
+      ],
+      "evidence": [
+        "spec"
+      ],
+      "condition": "合成稳态采样",
+      "note": "教学示例，适用范围仅限本卡。"
+    },
+    {
+      "id": "e3",
+      "kind": "measures",
+      "inputs": [
+        "exchanger"
+      ],
+      "outputs": [
+        "delta"
+      ],
+      "evidence": [
+        "spec"
+      ],
+      "condition": "合成稳态采样",
+      "note": "教学示例，适用范围仅限本卡。"
+    },
+    {
+      "id": "e4",
+      "kind": "measures",
+      "inputs": [
+        "exchanger"
+      ],
+      "outputs": [
+        "backup"
+      ],
+      "evidence": [
+        "spec"
+      ],
+      "condition": "合成稳态采样",
+      "note": "教学示例，适用范围仅限本卡。"
+    },
+    {
+      "id": "e5",
+      "kind": "measures",
+      "inputs": [
+        "exchanger"
+      ],
+      "outputs": [
+        "run"
+      ],
+      "evidence": [
+        "spec"
+      ],
+      "condition": "合成稳态采样",
+      "note": "教学示例，适用范围仅限本卡。"
+    },
+    {
+      "id": "e6",
+      "kind": "derives",
+      "inputs": [
+        "T_in",
+        "T_out"
+      ],
+      "outputs": [
+        "delta"
+      ],
+      "evidence": [
+        "spec"
+      ],
+      "condition": "仅复核运行命令为 1 时的样本",
+      "note": "教学示例，适用范围仅限本卡。",
+      "formula": {
+        "op": "temperature_span"
+      },
+      "domain": "thermal",
+      "when": [
+        {
+          "channel": "run",
+          "op": "eq",
+          "value": 1,
+          "unit": "0–1"
+        }
+      ]
+    },
+    {
+      "id": "e7",
+      "kind": "alias",
+      "inputs": [
+        "T_in"
+      ],
+      "outputs": [
+        "backup"
+      ],
+      "evidence": [
+        "spec"
+      ],
+      "condition": "合成稳态采样",
+      "note": "教学示例，适用范围仅限本卡。"
+    },
+    {
+      "id": "e8",
+      "kind": "control",
+      "inputs": [
+        "run"
+      ],
+      "outputs": [
+        "T_out"
+      ],
+      "evidence": [
+        "guess"
+      ],
+      "condition": "合成稳态采样",
+      "note": "教学示例，适用范围仅限本卡。"
+    }
+  ],
+  "exclude_fields": [
+    "batch",
+    "fault"
+  ]
+}

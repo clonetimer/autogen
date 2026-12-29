@@ -197,6 +197,17 @@ def validate_dataset(dataset, equipment, trial, *, train_only=False):
     Full-manifest audit should be executed only by a trusted data steward;
     the design compiler never opens VALIDATION/CALIBRATION/FINAL records.
     """
+    return _validate_records(dataset, equipment, trial, train_only=train_only,
+                             calibration_only=False)
+
+
+def validate_calibration_dataset(dataset, equipment, trial):
+    """Validate a TRAIN + CALIBRATION manifest without any evaluation role."""
+    return _validate_records(dataset, equipment, trial, train_only=False,
+                             calibration_only=True)
+
+
+def _validate_records(dataset, equipment, trial, *, train_only, calibration_only):
     validate_trial(trial, equipment)
     _obj(dataset, ("schema", "dataset_id", "equipment_id", "origin",
                    "license", "split_protocol", "records"), "DATASET")
@@ -245,6 +256,8 @@ def validate_dataset(dataset, equipment, trial, *, train_only=False):
             _reject("R93_UNKNOWN_DATA_ROLE")
         if train_only and role != "TRAIN":
             _reject("R93_PROTECTED_ROLE_IN_DESIGN_WORKER")
+        if calibration_only and role not in ("TRAIN", "CALIBRATION"):
+            _reject("R93_EVALUATION_ROLE_IN_CALIBRATION")
         sha = _sha(row["source_sha256"], "source")
         first_owner = seen_hashes.setdefault(sha, phys)
         if first_owner != phys:
@@ -274,7 +287,9 @@ def validate_dataset(dataset, equipment, trial, *, train_only=False):
     _unique(ids, "record_ids")
     if roles["TRAIN"] == 0:
         _reject("R93_NO_SOURCE_TRAIN_RECORDS")
-    if not train_only and roles["VALIDATION"] == 0:
+    if calibration_only and not roles["CALIBRATION"]:
+        _reject("R93_MISSING_CALIBRATION")
+    if not train_only and not calibration_only and roles["VALIDATION"] == 0:
         _reject("R93_TRUSTED_AUDIT_REQUIRES_VALIDATION_ROLE")
     if mode == "physical_group":
         for a in SUPPORTED_ROLES:
@@ -288,6 +303,8 @@ def validate_dataset(dataset, equipment, trial, *, train_only=False):
             if any(len(rr) > 1 for rr in by_environment.values()):
                 _reject("R93_ENVIRONMENT_CROSSES_ROLES")
     else:
+        if calibration_only and not groups["CALIBRATION"] <= groups["TRAIN"]:
+            _reject("R93_FUTURE_SAME_DEVICE_HAS_UNSEEN_CALIBRATION_ASSET")
         if not train_only and not groups["VALIDATION"] <= groups["TRAIN"]:
             _reject("R93_FUTURE_SAME_DEVICE_HAS_UNSEEN_VALIDATION_ASSET")
         # Forward split under the same device. No same-source time overlap,

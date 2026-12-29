@@ -3,3 +3,28 @@ include paired_observation_audit.py
 recursive-include tests *.py *.json *.csv
 recursive-include configs *.json
 recursive-include scripts *.py *.sh
+recursive-include examples/industrial_contracts *.json
+include examples/industrial_phm/make_example.py
+include docs/INDUSTRIAL_PHM_CN.md
+include docs/INDUSTRIAL_CALIBRATION_CN.md
+include docs/INDUSTRIAL_PUMP_PROTOCOL_V2.md
+include examples/industrial_phm/make_fleet.py
+include docs/INDUSTRIAL_AUTODESIGN_CN.md
+include examples/industrial_phm/make_transfer.py
+include docs/INDUSTRIAL_TRANSFER_CN.md
+include examples/industrial_phm/make_adaptation.py
+include docs/INDUSTRIAL_ADAPTATION_CN.md
+recursive-include examples/design_input *.py
+include docs/design_input_guide_zh.md
+include docs/design_input_run_zh.md
+recursive-include examples/composition *.py
+include docs/COMPOSITION_PROTOCOL_CN.md
+include docs/COMPOSITION_RUN_CN.md
+recursive-include examples/semantics *.py
+include docs/SEMANTICS_FIELD_CN.md
+include docs/SEMANTICS_RUN_CN.md
+recursive-include examples/discovery *.py
+include docs/DISCOVERY_CN.md
+include docs/DISCOVERY_EVIDENCE_CN.md
+recursive-include examples/mechanism *.json *.csv
+include docs/MECHANISM_CN.md
