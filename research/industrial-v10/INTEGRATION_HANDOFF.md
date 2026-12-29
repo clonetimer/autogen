@@ -15,7 +15,7 @@ This branch is the isolated integration target for the user-supplied `autogen-in
 
 ## Supplied verification claims
 
-The archive's `verification.json` reports 2,693 full-suite passes, 284 mechanism-glob tests, identical public-source/installed runs and replay, and no production approval. These are source-package supplied results; they have not been rerun on GitHub Actions in this repository.
+The archive's `verification.json` reports 2,693 full-suite passes, 284 mechanism-glob tests, identical public-source/installed runs and replay, and no production approval. These counts describe the supplied package. Use the CI logs for the specific branch under test.
 
 ## Integration boundary
 
@@ -24,19 +24,11 @@ The archive's `verification.json` reports 2,693 full-suite passes, 284 mechanism
 - Statistical association is not causal evidence; hypotheses and observations do not become verified physical relations.
 - No diagnostic model training or diagnostic-performance measurement is included in V10.
 - GitHub lookup of the archive-declared source commit `5a00f2b4a536c9790a6bdb5a6e580fc70734d96c` returned `No commit found for SHA`; source-branch provenance is therefore not independently established in this repository.
-- The complete source patch still must be applied and reviewed against the declared mainline base before this branch can be described as containing V10 implementation.
 
-## Current transport limitation
+## Source integration
 
-The source archive is attached to the originating ChatGPT conversation, but this GitHub write path accepts repository text/blob/tree objects rather than that attachment as a file reference. The Git runtime in the current execution environment cannot resolve `github.com`. Therefore this commit records immutable source identity and integration requirements; it does **not** claim that the 215-file V10 patch has been pushed or applied.
+Commit `88eb766f99ccb7b59237219887fc2f6f53bf2e2a` applies the complete 215-file mainline patch to `d120141`. Its tree is `3e9ca5274043a2db5f0fefa67d062eb971c50f06`, including the pre-existing handoff and PowerShell helper. Applying the same patch to the original mainline base, without those two branch files, reproduces the supplied tree `bdda9d0645c4a80c122ce4b877c9f688dbc46f41`.
 
+Use the source on this branch directly. The patch helper is only for reconstructing an earlier checkout that lacks V10. Do not reapply the patch here. The local preview wheel version is distinct from the repository package metadata. Keep the existing release tag and artifacts frozen.
 
-## Local integration path
-
-Because the current GitHub connector cannot transfer the conversation ZIP as a Git blob, a guarded PowerShell helper is provided at `scripts/apply_industrial_v10.ps1`. From a clean local clone of `clonetimer/autogen`, run:
-
-```powershell
-./scripts/apply_industrial_v10.ps1 -PatchPath "C:\path\to\autogen-v10-work\patches\autogen-industrial-v10.patch" -Push
-```
-
-The helper verifies the exact main SHA and patch SHA-256, checks the patch before applying, runs the full V10 pytest suite using uv, and only then commits and optionally pushes the existing integration branch. It stops without committing/pushing if any precondition or test fails. It does not merge or publish a release.
+For the replay procedure and limitations see [the V10 guide](../../source_product/docs/MECHANISM_CN.md).
