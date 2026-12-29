@@ -41,6 +41,7 @@ def _proposals(case, visible, values):
     index = {k: i for i, k in enumerate(graph["observed_channels"])}
     visible = set(visible)
     channels = {n["id"]: n for n in graph["nodes"] if n["type"] == "channel"}
+    logical = {r["subject"] for r in graph["review"] if r["code"] == "LOGICAL_SCOPE"}
     checks = {r["edge"]: r for r in case["checks.json"]["results"]}
     documented = [e for e in graph["edges"] if e["scope"] == "REFERENCE"]
     observed = {}
@@ -72,7 +73,8 @@ def _proposals(case, visible, values):
             members = owners[edge["outputs"][0]]
             ports = sorted({item["outputs"][0] for item in members})
             if len(ports) >= 2:
-                yield "equipment_topology", ports, [edge, *members], count(ports), []
+                reasons = ["LOGICAL_SCOPE"] if logical.intersection(edge["inputs"] + edge["outputs"]) else []
+                yield "equipment_topology", ports, [edge, *members], count(ports), reasons
             continue
         if kind not in ("transfer", "control", "alias", "derives"):
             continue

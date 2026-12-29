@@ -57,6 +57,11 @@ def common_plan(plans):
     keys = next(iter(signatures.values())).keys()
     if len(inputs) != 1 or not keys or any(s.keys() != keys for s in signatures.values()):
         raise ValueError("GROUP_DISAGREEMENT")
+    # Four distinct names alone cannot establish four independent sources.
+    cards = {p.get("card_sha256") for p in plans.values()}
+    prefixes = {p.get("train_sha256") for p in plans.values()}
+    if len(cards) != 1 or not all(cards) or len(prefixes) != len(plans) or not all(prefixes):
+        raise ValueError("GROUP_SOURCE_MISMATCH")
     candidates = []
     for key in sorted(keys):
         # The weakest device bounds support. Never pool increments across machines.

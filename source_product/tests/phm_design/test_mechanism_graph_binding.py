@@ -67,7 +67,7 @@ def test_graph_binding_emits_digest_bound_receipt():
     assert receipt["compiled_graph_sha256"] == build(_graph())["artifact_sha256"]
     assert receipt["relation_bindings"] == [{
         "relation_id": "r-transfer", "kind": "transfer",
-        "scope": "REFERENCE", "status": "documented",
+        "scope": "REFERENCE", "status": "documented", "logical_scope": False,
         "evidence_ids": ["doc"], "accepted_evidence_ids": ["doc"],
     }]
     assert receipt["accepted_evidence_ids"] == ["doc"]

@@ -31,6 +31,14 @@ def test_feeder_uses_four_train_groups_and_reloads_exactly(tmp_path, monkeypatch
     common = read_json(out / "plan.json")
     assert common["group_plan_sha256"] == {k: g["plan"]["plan_sha256"] for k, g in groups.items()}
     assert len(set(common["group_plan_sha256"].values())) == 4
+    plans = {k: g["plan"] for k, g in groups.items()}
+    with pytest.raises(ValueError, match="GROUP_SOURCE_MISMATCH"):
+        common_plan(dict.fromkeys(plans, plans["feeder_01"]))
+    body = {k: v for k, v in plans["feeder_02"].items() if k != "plan_sha256"}
+    body["card_sha256"] = digest("different device dictionary")
+    plans["feeder_02"] = {**body, "plan_sha256": digest(body)}
+    with pytest.raises(ValueError, match="GROUP_SOURCE_MISMATCH"):
+        common_plan(plans)
     # Each window supplies 15 within-cycle differences. Joining boundaries
     # would yield 191 differences per device instead of 180.
     assert common["candidates"][0]["sample_count"] == 12 * 15

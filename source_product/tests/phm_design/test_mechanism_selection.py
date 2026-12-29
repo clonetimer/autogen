@@ -56,6 +56,27 @@ def test_reconstruction_blocks_alias_formula_and_hidden_predicate(loop):
             _plan(*loop, task="reconstruction", target=target)
 
 
+@pytest.mark.parametrize("entity_index", [0, 1])
+def test_dictionary_membership_does_not_establish_physical_topology(loop, entity_index):
+    from phm_design.mechanism_components import default_component_registry
+    from phm_design.mechanism_graph_binding import match_graph_component
+
+    card, sample = loop
+    card["entities"][entity_index]["kind"] = "scope"
+    plan = _plan(card, sample)
+    gnn = next(c for c in plan["candidates"] if c["component_id"] == "equipment_topology_gnn")
+    assert "LOGICAL_SCOPE" in gnn["refusals"]
+    assert gnn["status"] == "REFUSED"
+    assert "transient_tcn" in _eligible(plan)
+    decision, _ = match_graph_component(
+        card, default_component_registry().get("equipment_topology_gnn"),
+        requested_information_needs=["equipment_topology"], selected_channel_ids=["T_in", "T_out"],
+        selected_relation_ids=["e0", "e1", "e2"], data_role="TRAIN", split_digest=plan["train_sha256"],
+        sample_count=128, task="classification", resource_limits=LIMITS,
+    )
+    assert not decision.eligible and "LOGICAL_SCOPE:e0" in decision.refusals
+
+
 def test_training_prefix_frozen_against_held_out_mutations(loop):
     card, sample = loop
     expected = _plan(*loop)

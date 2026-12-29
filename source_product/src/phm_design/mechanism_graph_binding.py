@@ -51,6 +51,7 @@ def _bind_relations(
     compiled: Mapping[str, Any], selected_relations: Sequence[str], selected_channels: Sequence[str],
 ) -> list[dict[str, Any]]:
     edges = {edge["id"]: edge for edge in compiled["edges"]}
+    logical = {r["subject"] for r in compiled["review"] if r["code"] == "LOGICAL_SCOPE"}
     bindings = []
     for relation_id in selected_relations:
         edge = edges[relation_id]
@@ -58,6 +59,7 @@ def _bind_relations(
             raise GraphBindingError(f"RELATION_USES_UNSELECTED_CHANNEL:{relation_id}")
         # V10 assigns the scope to the entire edge, including mixed evidence.
         documented = edge["scope"] == "REFERENCE" and edge["status"] == "documented"
+        logical_only = bool(logical.intersection(edge["inputs"] + edge["outputs"]))
         ids = sorted(edge["evidence"])
         bindings.append({
             "relation_id": relation_id,
@@ -65,7 +67,8 @@ def _bind_relations(
             "scope": edge["scope"],
             "status": edge["status"],
             "evidence_ids": ids,
-            "accepted_evidence_ids": ids if documented else [],
+            "logical_scope": logical_only,
+            "accepted_evidence_ids": ids if documented and not logical_only else [],
         })
     return bindings
 
@@ -173,8 +176,8 @@ def match_graph_component(
         resource_limits=resource_limits,
     )
     # Even a second edge of the same kind needs its own documented basis.
-    refused = [f"RELATION_NOT_REFERENCE:{b['relation_id']}" for b in bindings
-               if not b["accepted_evidence_ids"]]
+    refused = [("LOGICAL_SCOPE:" if b["logical_scope"] else "RELATION_NOT_REFERENCE:")
+               + b["relation_id"] for b in bindings if not b["accepted_evidence_ids"]]
     if refused:
         decision = replace(decision, eligible=False, score=0.0,
                            refusals=tuple(sorted((*decision.refusals, *refused))))
