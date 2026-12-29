@@ -9,7 +9,7 @@ import argparse
 import json
 from pathlib import Path
 
-from .__main__ import _read
+from .json_io import read_json
 from .design_engine import (
     DesignRejected, propose_diagnostic_study, execute_source_design_study)
 
@@ -40,9 +40,9 @@ def main(argv=None):
     if Path(args.output).exists():
         parser.error("R95_REFUSE_TO_OVERWRITE_DESIGN_EVIDENCE")
     try:
-        equipment = _read(args.equipment)
-        train = _read(args.train_manifest)
-        trial = _read(args.trial)
+        equipment = read_json(args.equipment)
+        train = read_json(args.train_manifest)
+        trial = read_json(args.trial)
         if args.phase == "propose":
             result = propose_diagnostic_study(equipment, train, trial)
         else:
@@ -51,11 +51,11 @@ def main(argv=None):
                     or any(x not in "0123456789abcdef"
                            for x in args.expected_study_sha256)):
                 raise DesignRejected("R95_ARCHIVED_STUDY_SHA256_REQUIRED")
-            study = _read(args.frozen_study)
+            study = read_json(args.frozen_study)
             if study.get("study_sha256") != args.expected_study_sha256:
                 raise DesignRejected("R95_ARCHIVED_STUDY_DIGEST_CHANGED")
             result = execute_source_design_study(
-                study, equipment, train, trial, _read(args.source_features))
+                study, equipment, train, trial, read_json(args.source_features))
         _save_unique(args.output, result)
     except (ValueError, TypeError, OSError, KeyError) as exc:
         parser.error(str(exc))

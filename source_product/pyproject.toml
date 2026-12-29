@@ -16,6 +16,7 @@ simulation = ["bsk==2.11.0", "colorama==0.4.6", "sgp4==2.25"]
 automl = ["optuna==4.8.0"]
 
 [project.scripts]
+phm-design-industrial = "phm_design.industrial.__main__:main"
 phm-design-platform = "phm_design.platform_cli:main"
 phm-design-limited = "phm_design.limited_cli:main"
 phm-design = "phm_design.__main__:main"
