@@ -15,6 +15,10 @@ on:
       - "source_product/src/phm_design/mechanism_*.py"
       - "source_product/tests/phm_design/test_mechanism_*.py"
       - "source_product/scripts/run_mechanism_selection.py"
+      - "source_product/scripts/run_mechanism_study.py"
+      - "source_product/scripts/mechanism_trials.py"
+      - "source_product/examples/mechanism/thermal_study.py"
+      - "source_product/docs/MECHANISM_P4_PROTOCOL_CN.md"
       - ".github/workflows/mechanism-neural-component-contract.yml"
   workflow_dispatch:
 
@@ -40,3 +44,11 @@ jobs:
           python -c "import torch"
           python -m pytest -q tests/phm_design/test_mechanism_*.py
           python -m scripts.run_mechanism_selection --out feeder-ci
+      - name: Freeze P4 TRAIN trials and reload all twelve models
+        working-directory: source_product
+        env:
+          PYTHONPATH: src
+          OMP_NUM_THREADS: '1'
+        run: |
+          python -m scripts.run_mechanism_study freeze --out thermal-ci
+          python -c "from pathlib import Path; from scripts.run_mechanism_study import restore; restore(Path('thermal-ci'))"

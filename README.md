@@ -16,6 +16,8 @@ PHM AutoDesign designs and qualifies multi-family compositional diagnostic netwo
 
 [机理驱动的组件选型与分类组网](source_product/docs/MECHANISM_SELECTION_CN.md)将训练段观测与机理关系一起用于选型。运行合成给料机示例可复核四台训练设备的共同候选、网络连线、参数更新和重载一致性。
 
+[P4 合成换热台对照实验](source_product/docs/MECHANISM_P4_PROTOCOL_CN.md)覆盖八类组件，支持物理预测串联残差学习及多分支融合。在四台训练设备内比较纯数据搜索和机理删减方案，冻结后单独评估三台留出设备。实验仅研究周期末差温测量偏差识别。
+
 第十阶段提供[工业设备机理知识协议与信息关系图](source_product/docs/MECHANISM_CN.md)。从设备与通道字典、拓扑、公式和分段波形构图，保留证据范围。按同刻重建目标遮挡近重复与派生信息，在剩余通道中重选输入。可先运行[换热回路示例](source_product/examples/mechanism/card.json)。
 
 第九阶段支持[无标签波形的信息结构发现与自监督任务自动设计](source_product/docs/DISCOVERY_CN.md)。从同步 CSV 识别重复、时滞、通道关联与周期候选，在训练段设计预测、遮挡重建、跨通道估计和读数变化任务，分段验证并输出可回放的模型与离线看板。

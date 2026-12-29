@@ -26,5 +26,7 @@ include docs/SEMANTICS_RUN_CN.md
 recursive-include examples/discovery *.py
 include docs/DISCOVERY_CN.md
 include docs/DISCOVERY_EVIDENCE_CN.md
-recursive-include examples/mechanism *.json *.csv
+recursive-include examples/mechanism *.json *.csv *.py
 include docs/MECHANISM_CN.md
+include docs/MECHANISM_SELECTION_CN.md
+include docs/MECHANISM_P4_PROTOCOL_CN.md
