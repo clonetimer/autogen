@@ -127,6 +127,9 @@ def _group_folds(dataset, trial):
             return [], "R95_AT_LEAST_THREE_SOURCE_ENVIRONMENTS_REQUIRED"
     if len(groups) < 3:
         return [], "R95_TOO_FEW_INDEPENDENT_SOURCE_GROUPS"
+    # Even one candidate would exceed the ceiling. Avoid quadratic fit-ID lists.
+    if len(groups) > MAX_SOURCE_FITS:
+        return [], "R95_SOURCE_FIT_BUDGET_EXCEEDS_HARD_RESEARCH_CEILING"
     folds = []
     for group_id in sorted(groups):
         held = groups[group_id]

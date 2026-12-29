@@ -6,6 +6,28 @@ Download the [published v0.8.0 Stable Core wheel, source archive, and SHA256 che
 
 ---
 
+## 工业 PHM 开发版
+
+[离线使用指南](docs/INDUSTRIAL_PHM_CN.md) 提供设备数据接入、分组自动选型、健康监测、拒答、独立留出评估和本地报告示例。新增命令 `phm-design-industrial` 与 `python -m phm_design.industrial` 等效。仅本开发分支包含这些变更。
+
+第十阶段提供[工业设备机理知识协议与信息关系图](docs/MECHANISM_CN.md)。从设备与通道字典、拓扑、公式和分段波形构图，保留证据范围。按同刻重建目标遮挡近重复与派生信息，在剩余通道中重选输入。可先运行[换热回路示例](examples/mechanism/card.json)。
+
+第九阶段支持[无标签波形的信息结构发现与自监督任务自动设计](docs/DISCOVERY_CN.md)。从同步 CSV 识别重复、时滞、通道关联与周期候选，在训练段设计预测、遮挡重建、跨通道估计和读数变化任务，分段验证并输出可回放的模型与离线看板。
+
+第八阶段用[现场信息描述与无标签波形复核](docs/SEMANTICS_RUN_CN.md)连接原始数据、任务需求与组件能力。支持先检查波形和工况、生成离线人工复核清单，再按已确认的证据决定是否具备监督建模条件。[现场接入指南](docs/SEMANTICS_FIELD_CN.md)列出点表、工单、点检和化验的交付约定。
+
+第七阶段将[观测、任务、神经组件、学习策略](docs/COMPOSITION_PROTOCOL_CN.md)拆成独立描述，自动组合带类型的计算图。支持定长时序和数值表格的分类、回归，按物理设备留一选型、冻结或按节点迁移，独立评估父子模型。参见[复现实验与命令](docs/COMPOSITION_RUN_CN.md)。
+
+第六阶段提供[模型设计输入规范](docs/design_input_guide_zh.md)和[可执行示例](docs/design_input_run_zh.md)。通过一份任务合同、训练索引和按需提供的同步波形，预检数据是否可用，推导组件尺寸、候选与预算。支持表格分类、表格回归、时序二分类和健康态异常检测。
+
+第五阶段支持[自监督预训练、通道校正与时频融合搜索](docs/INDUSTRIAL_ADAPTATION_CN.md)。在新设备提供少量标注和更早的无标签会话时，十种方案按设备留一比较。每个工况单独更新，保留旧工况模型与独立验收。运行 `python -m scripts.run_industrial_adaptation --out adaptation-demo` 可在 `source_product` 目录复现合成试验。
+
+第四阶段增加[自动结构搜索和跨设备迁移学习](docs/INDUSTRIAL_TRANSFER_CN.md)。对原始多通道波形按物理设备留一，比较线性统计基线、一维 CNN、TCN 和 GRU。接入新设备时比较五种策略，保留独立对照、旧工况退化检查和权重回滚。运行 `python -m scripts.run_industrial_transfer --out transfer-demo` 可在 `source_product` 目录复现实验。
+
+第三阶段支持[诊断与健康评估自动设计、新设备接入和版本更新](docs/INDUSTRIAL_AUTODESIGN_CN.md)。程序用训练设备做模型比较，用独立健康记录校准，在同一批新验证设备上对照新旧模型。支持先评审再启用、自动验收后切换和回滚。
+
+第二阶段支持按设备或会话校准健康阈值，并从回放结果核对故障区间。参见[校准与事件评估](docs/INDUSTRIAL_CALIBRATION_CN.md)。
+
 ## Historical research / developer notes
 
 # 0.7.0.dev10 — R51 研发候选（非 RC / Stable）

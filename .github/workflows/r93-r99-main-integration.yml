@@ -4,7 +4,47 @@ on:
   pull_request:
     paths:
       - 'README.md'
+      - 'source_product/src/phm_design/mechanism/**'
+      - 'source_product/src/phm_design/mechanism_*.py'
+      - 'source_product/tests/phm_design/test_mechanism_*.py'
+      - 'source_product/examples/mechanism/**'
+      - 'source_product/scripts/*mechanism*.py'
+      - 'source_product/docs/MECHANISM*.md'
+      - 'source_product/src/phm_design/discovery/**'
+      - 'source_product/tests/phm_design/test_discovery_*.py'
+      - 'source_product/examples/discovery/**'
+      - 'source_product/docs/DISCOVERY*.md'
+      - 'source_product/src/phm_design/semantics/**'
+      - 'source_product/tests/phm_design/test_semantics_*.py'
+      - 'source_product/examples/semantics/**'
+      - 'source_product/scripts/*semantics*.py'
+      - 'source_product/scripts/render_waveforms.py'
+      - 'source_product/docs/SEMANTICS*.md'
+      - 'source_product/src/phm_design/composition/**'
+      - 'source_product/src/phm_design/graph.py'
+      - 'source_product/tests/phm_design/test_composition_*.py'
+      - 'source_product/examples/composition/**'
+      - 'source_product/scripts/*composition*.py'
+      - 'source_product/docs/COMPOSITION*.md'
+      - 'source_product/src/phm_design/design_input/**'
+      - 'source_product/tests/phm_design/test_design_input_*.py'
+      - 'source_product/examples/design_input/**'
+      - 'source_product/scripts/*design_input*.py'
+      - 'source_product/docs/design_input*.md'
       - 'source_product/src/phm_design/industrial_contracts/**'
+      - 'source_product/src/phm_design/industrial/**'
+      - 'source_product/examples/industrial_phm/**'
+      - 'source_product/tests/phm_design/test_industrial_*.py'
+      - 'source_product/scripts/replay_dor_pump.py'
+      - 'source_product/scripts/evaluate_dor_pump.py'
+      - 'source_product/docs/INDUSTRIAL_*.md'
+      - 'source_product/scripts/render_industrial_replay.py'
+      - 'source_product/scripts/render_industrial_update.py'
+      - 'source_product/scripts/run_industrial_fleet.py'
+      - 'source_product/scripts/run_industrial_transfer.py'
+      - 'source_product/scripts/run_industrial_adaptation.py'
+      - 'source_product/scripts/probe_industrial_transfer.py'
+      - 'source_product/MANIFEST.in'
       - 'source_product/paired_observation_audit.py'
       - 'source_product/tests/phm_design/test_r17_checkout_integrity.py'
       - 'source_product/tests/phm_design/test_r9*.py'
@@ -44,6 +84,22 @@ jobs:
         run: python -m pytest -q tests/phm_design/test_r93_industrial_contracts.py tests/phm_design/test_r94_torch_like_bridge.py tests/phm_design/test_r94_aas_bridge.py tests/phm_design/test_r95_diagnostic_design_engine.py tests/phm_design/test_r96_diagnostic_pipeline_design.py tests/phm_design/test_r97_signal_feature_design.py tests/phm_design/test_r97_cwru_signal_probe.py tests/phm_design/test_r98_physical_graph_design.py tests/phm_design/test_r98_cwru_envelope_probe.py tests/phm_design/test_r99_design_review.py
         env:
           PYTHONPATH: src
+      - name: Industrial offline PHM regression without optional providers
+        env:
+          PYTHONPATH: src
+        shell: python
+        run: |
+          from pathlib import Path
+          import subprocess, sys
+          tests = sorted(Path("tests/phm_design").glob("test_industrial_*.py"))
+          tests.extend(sorted(Path("tests/phm_design").glob("test_design_input_*.py")))
+          tests.extend(sorted(Path("tests/phm_design").glob("test_composition_*.py")))
+          tests.extend(sorted(Path("tests/phm_design").glob("test_semantics_*.py")))
+          tests.extend(sorted(Path("tests/phm_design").glob("test_discovery_*.py")))
+          tests.extend(p for p in sorted(Path("tests/phm_design").glob("test_mechanism_*.py"))
+                       if p.name != "test_mechanism_design.py")
+          assert tests
+          subprocess.check_call([sys.executable, "-m", "pytest", "-q", *map(str, tests)])
       - name: Verify frozen Stable package version and research-only state
         shell: python
         run: |
@@ -74,6 +130,23 @@ jobs:
         run: python -m pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
       - name: Install pinned Stable numerical and test dependencies
         run: python -m pip install numpy==2.3.5 scikit-learn==1.8.0 pytest==9.0.2 optuna==4.8.0 scipy
+      - name: Exercise waveform search and controlled transfer on CPU
+        run: |
+          python -m scripts.run_industrial_transfer --multi-seed --out transfer-ci
+          python -m scripts.run_industrial_adaptation --out adaptation-ci
+          python -m scripts.run_composition --out composition-ci
+          python -m scripts.run_semantics --out semantics-ci
+          python -m phm_design.mechanism observe --card examples/mechanism/card.json --csv examples/mechanism/series.csv --train-end 128 --out mechanism-ci
+          python -m phm_design.mechanism verify --run mechanism-ci
+          python -m phm_design.mechanism view --run mechanism-ci --out mechanism.html
+          python examples/discovery/make_signals.py discovery-data
+          python -m phm_design.discovery run --data discovery-data --config discovery-data/config.json --out discovery-ci
+          python -m phm_design.discovery replay --data discovery-data --config discovery-data/config.json --run discovery-ci --out discovery-replay
+          python -m phm_design.discovery view --data discovery-data --run discovery-ci --out discovery.html
+        env:
+          PYTHONPATH: src
+          OMP_NUM_THREADS: '1'
+          MKL_NUM_THREADS: '1'
       - name: Diagnose existing frozen R17 trace and plan byte hashes without rewriting evidence
         shell: python
         run: |

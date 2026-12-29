@@ -1,7 +1,7 @@
 """R94 P1.2 — thin torch_like provider bridge; NO duplicate algorithm engine.
 
 autogen owns source-role validation, feature admission, trial budget bookkeeping
-and evidence qualification. torch_like owns actual sklearn/PyTorch algorithm
+and evidence qualification. The provider (torch_like by default) owns estimator
 instantiation, runtime operations and persistence. This bridge currently admits
 only the explicitly mapped *tabular native sklearn* candidates. Other
 candidate families are NOT silently emulated.
@@ -12,6 +12,7 @@ directory from an untrusted source. No loader is exposed by this bridge.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from copy import deepcopy
 from pathlib import Path
 from time import perf_counter
 import hashlib
@@ -129,8 +130,14 @@ class TorchLikeTabularCandidate:
             _reject("R94_PROVIDER_CAPABILITY_MISMATCH")
         options = self._constructor_options(algorithm, trial)
         options.update(self.design_options)
-        instance = provider.create_estimator(algorithm, **options)
-        runtime = provider.as_runtime(instance)
+        try:
+            instance = provider.create_estimator(algorithm, **options)
+            runtime = provider.as_runtime(instance)
+        except ImportError as exc:
+            # torch_like may defer importing PyTorch until as_runtime().
+            raise ProviderRefused(
+                f"R94_PROVIDER_DEPENDENCY_UNAVAILABLE: {exc.name or 'runtime'}"
+            ) from exc
         if not runtime.supports("fit") or not runtime.supports("predict"):
             _reject("R94_PROVIDER_MISSING_REQUIRED_NATIVE_OPERATION")
         x = _source_features(source_train, features, trial["input_channels"])
@@ -155,10 +162,12 @@ class TorchLikeTabularCandidate:
         self._model = instance
         self._runtime = runtime
         self._plan = plan
-        self._trial = trial
+        self._trial = deepcopy(trial)
         self._receipt = {
             "schema": "phm.autogen.external-provider-resource.v1",
-            "provider": "torch_like", "native_algorithm": algorithm,
+            "provider": getattr(provider, "provider_name",
+                                getattr(provider, "__name__", "custom")),
+            "native_algorithm": algorithm,
             "task_type": trial["task_type"],
             "source_plan_sha256": _sha(plan),
             "source_groups": plan["source_group_count"],
@@ -215,6 +224,8 @@ class TorchLikeTabularCandidate:
         native = self._runtime.predict(x)
         if self._trial["task_type"] == "classification":
             labels = [str(v) for v in native]
+            if len(labels) != len(x):
+                _reject("R94_NATIVE_PREDICTION_SHAPE_MISMATCH")
             if not set(labels) <= set(self._trial["labels"]):
                 _reject("R94_PROVIDER_PREDICTED_UNDECLARED_CLASS")
             return [{"predicted_label": label,
@@ -245,6 +256,8 @@ class TorchLikeTabularCandidate:
         root = Path(path)
         if root.exists():
             _reject("R94_REFUSE_TO_OVERWRITE_PROVIDER_ARTIFACT")
+        if not callable(getattr(self._provider, "save_model", None)):
+            _reject("R94_PROVIDER_HAS_NO_NATIVE_PERSISTENCE")
         created = self._provider.save_model(self._model, root, overwrite=False)
         manifest = Path(created) / "model.json"
         binary = Path(created) / "estimator.joblib"
@@ -252,7 +265,7 @@ class TorchLikeTabularCandidate:
             _reject("R94_INCOMPLETE_PROVIDER_NATIVE_ARTIFACT")
         return {
             "schema": "phm.autogen.external-model-artifact.v1",
-            "provider": "torch_like",
+            "provider": self._receipt["provider"],
             "artifact_root": str(created),
             "native_manifest_sha256": hashlib.sha256(manifest.read_bytes()).hexdigest(),
             "native_estimator_joblib_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),

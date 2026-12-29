@@ -14,6 +14,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Mapping
 from copy import deepcopy
+from fractions import Fraction
 import hashlib
 import json
 import math
@@ -201,16 +202,76 @@ def propose_pipeline_study(equipment, source_train, trial):
     return {**doc, "study_sha256": _hash(doc)}
 
 
+def _selection_objective(study, train, trial, fault_sensitive):
+    """Commit to a ranking rule without changing the original proposal digest."""
+    if type(fault_sensitive) is not bool:
+        _fail("R96_FAULT_SENSITIVE_MUST_BE_BOOLEAN")
+    if (not fault_sensitive or trial["task_type"] != "classification"
+            or len(trial["labels"]) != 2
+            or train["split_protocol"]["mode"] != "physical_group"):
+        return {}
+    name = "MAXIMIN_RECALL_SPECIFICITY"
+    rule = {
+        "study_sha256": study["study_sha256"],
+        "selection_objective": name,
+        "order": ["-source_min_endpoint", "-source_macro_balanced_accuracy",
+                  "source_healthy_false_alarm_fraction", "pipeline_id"],
+        "absent_class": "EXCLUDE_ONLY_UNDEFINED_ENDPOINT",
+    }
+    return {"selection_objective": name, "selection_objective_sha256": _hash(rule)}
+
+
+def _endpoint_metrics(rows, healthy):
+    """Score existing source predictions, with separate denominators per class."""
+    groups = defaultdict(lambda: dict(tp=0, tn=0, fp=0, fn=0))
+    for row in rows:
+        if row["true"] == healthy:
+            key = "tn" if row["predicted"] == healthy else "fp"
+        else:
+            key = "fn" if row["predicted"] == healthy else "tp"
+        groups[row["group_hash"]][key] += 1
+    details, recalls, specificities = [], [], []
+    for group, counts in sorted(groups.items()):
+        faults = counts["tp"] + counts["fn"]
+        normal = counts["tn"] + counts["fp"]
+        if faults:
+            recalls.append(Fraction(counts["tp"], faults))
+        if normal:
+            specificities.append(Fraction(counts["tn"], normal))
+        details.append({"group_sha256": group, **counts,
+                        "recall": counts["tp"] / faults if faults else None,
+                        "specificity": counts["tn"] / normal if normal else None})
+    if not recalls or not specificities:
+        _fail("R96_NO_SOURCE_ENDPOINT_COVERAGE")
+    macro_r = sum(recalls) / len(recalls)
+    macro_s = sum(specificities) / len(specificities)
+    worst = min(min(recalls), min(specificities))
+    balanced = (macro_r + macro_s) / 2
+    # Keep rational values for sorting so equivalent group means tie exactly.
+    return (worst, balanced), {
+        "source_worst_group_recall": float(min(recalls)),
+        "source_worst_group_specificity": float(min(specificities)),
+        "source_group_macro_recall": float(macro_r),
+        "source_group_macro_specificity": float(macro_s),
+        "source_min_endpoint": float(worst),
+        "source_macro_balanced_accuracy": float(balanced),
+        "recall_groups": len(recalls), "specificity_groups": len(specificities),
+        "endpoint_groups": details,
+    }
+
+
 def evaluate_pipeline_study(study, equipment, train, trial, features, *,
-                            provider=None):
-    """Train every transform on fold TRAIN; never fit on fold-heldout rows."""
+                            provider=None, fault_sensitive=False):
+    """Fit on fold TRAIN. Optionally rank binary device studies by both endpoints."""
     if not isinstance(study, Mapping) or study != propose_pipeline_study(
             equipment, train, trial):
         _fail("R96_PIPELINE_OR_SOURCE_PLAN_MUTATED")
+    objective = _selection_objective(study, train, trial, fault_sensitive)
     source = _source_table(train, features, trial["input_channels"])
     if study["screening_refusal"]:
         return {
             "schema": RECEIPT, "study_sha256": study["study_sha256"],
+            **objective,
             "status": "ABSTAIN_INSUFFICIENT_SOURCE_EVIDENCE",
             "reason": study["screening_refusal"],
             "candidates": [], "shortlist": [],
@@ -220,6 +281,7 @@ def evaluate_pipeline_study(study, equipment, train, trial, features, *,
         }
     indexed = {r["record_id"]: r for r in train["records"]}
     outcomes = []
+    ranking = []
     fit_calls = 0
     for pipeline in study["pipeline_designs"]:
         sensors = pipeline["input_channels"]
@@ -284,15 +346,22 @@ def evaluate_pipeline_study(study, equipment, train, trial, features, *,
         known_healthy = [r for r in per_fold if r["true"] == healthy]
         false_alarm = (sum(r["predicted"] != healthy for r in known_healthy)/
                        len(known_healthy)) if known_healthy else None
+        worst, macro = min(accuracy), sum(accuracy)/len(accuracy)
+        measures = {}
+        primary, secondary = worst, macro
+        if objective:
+            (primary, secondary), measures = _endpoint_metrics(per_fold, healthy)
+        ranking.append((-primary, -secondary, false_alarm, pipeline["pipeline_id"]))
         outcomes.append({
             "pipeline_id": pipeline["pipeline_id"],
             "algorithm_family": pipeline["algorithm_family"],
             "input_channels": sensors,
             "preprocessing": kind,
             "hyperparameters": pipeline["hyperparameters"],
-            "source_group_macro_accuracy": sum(accuracy)/len(accuracy),
-            "source_worst_group_accuracy": min(accuracy),
+            "source_group_macro_accuracy": macro,
+            "source_worst_group_accuracy": worst,
             "source_healthy_false_alarm_fraction": false_alarm,
+            **measures,
             "total_provider_fit_calls": len(visits),
             "sum_observed_fit_seconds": sum(
                 v["observed_fit_seconds"] for v in visits),
@@ -301,18 +370,13 @@ def evaluate_pipeline_study(study, equipment, train, trial, features, *,
         })
     # Source-only relative order: this is NOT a deployment score or
     # post-search independent estimate, nor is runtime hardware-matched.
-    ranked = sorted(outcomes, key=lambda item: (
-        -item["source_worst_group_accuracy"],
-        -item["source_group_macro_accuracy"],
-        item["source_healthy_false_alarm_fraction"],
-        item["pipeline_id"],
-    ))
     return {
         "schema": RECEIPT,
         "study_sha256": study["study_sha256"],
+        **objective,
         "status": "SOURCE_GROUP_OOF_PIPELINE_SHORTLIST_ONLY",
         "candidates": outcomes,
-        "shortlist": [x["pipeline_id"] for x in ranked],
+        "shortlist": [item[-1] for item in sorted(ranking)],
         "actual_fit_calls": fit_calls,
         "planned_fit_calls": study["planned_source_fit_calls"],
         "preprocessor_fold_local": True,
