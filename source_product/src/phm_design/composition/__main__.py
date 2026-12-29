@@ -121,7 +121,10 @@ def main(argv=None):
             result["excluded"] = exc.excluded
         print(json.dumps(result, ensure_ascii=True, allow_nan=False), file=sys.stderr)
         return 2
-    print(json.dumps(outcome, ensure_ascii=False, allow_nan=False))
+    # Redirected Windows consoles can use a legacy code page. Keep Unicode
+    # readable on UTF-8 streams and preserve all text via JSON escapes elsewhere.
+    utf8 = (getattr(sys.stdout, "encoding", None) or "").lower() in {"utf-8", "utf8"}
+    print(json.dumps(outcome, ensure_ascii=not utf8, allow_nan=False))
     return 0
 
 

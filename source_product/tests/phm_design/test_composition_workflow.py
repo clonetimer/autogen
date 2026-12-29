@@ -33,11 +33,13 @@ def test_lightweight_conversion_and_independent_schema(bundles, tmp_path):
     src = Path(__file__).resolve().parents[2] / "src"
     args = [sys.executable, "-I", "-S", "-c",
             "import sys;sys.path.insert(0,sys.argv.pop(1));"
+            "sys.stdout.reconfigure(encoding='cp1252',errors='strict');"
             "from phm_design.composition.__main__ import main;"
             "assert 'torch' not in sys.modules;raise SystemExit(main())", str(src)]
-    subprocess.run([*args, "convert", "--bundle", str(bundles / "pump"), "--out", str(root)],
-                   check=True)
+    run = subprocess.run([*args, "convert", "--bundle", str(bundles / "pump"), "--out", str(root)],
+                         stdout=subprocess.PIPE, check=True)
     receipt = load_file(root / "conversion.json")
+    assert json.loads(run.stdout.decode("cp1252"))["note"] == receipt["note"]
     assert {"monitor", "acceptance", "search.encoders"} <= set(receipt["excluded"])
     assert digest(read_cards(root)) == receipt["cards_sha256"]
     assert main(["schema", "--out", str(tmp_path / "schemas")]) == 0

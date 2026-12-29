@@ -103,4 +103,4 @@ def test_reject_dangling_references_and_inconsistent_policies():
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node unavailable")
 def test_embedded_javascript_parses():
     source = render([_case()]).split("<script>")[1].split("</script>")[0]
-    subprocess.run([shutil.which("node"), "--check"], input=source, text=True, check=True, timeout=10)
+    subprocess.run([shutil.which("node"), "--check"], input=source, encoding="utf-8", check=True, timeout=10)

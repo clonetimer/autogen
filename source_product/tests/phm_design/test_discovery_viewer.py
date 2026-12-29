@@ -76,4 +76,4 @@ def test_embedded_js_syntax(payload):
     del payload["events"]
     html = render(payload)
     js = html.split("<script>")[1].split("</script>")[0]
-    subprocess.run([shutil.which("node"), "--check"], input=js, text=True, check=True, timeout=10)
+    subprocess.run([shutil.which("node"), "--check"], input=js, encoding="utf-8", check=True, timeout=10)

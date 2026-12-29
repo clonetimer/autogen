@@ -128,7 +128,7 @@ def test_page_is_portable_without_training_backend():
             "import json;print(len(render(json.load(sys.stdin))));assert 'torch' not in sys.modules"]
     run = subprocess.run(args, cwd=Path(__file__).resolve().parents[2],
                          input=json.dumps({"example": _example()}),
-                         capture_output=True, text=True, check=True)
+                         capture_output=True, encoding="utf-8", check=True)
     assert int(run.stdout) > 0
 
 
@@ -138,7 +138,7 @@ def test_javascript_helpers_and_syntax():
             [node, "-p", "process.versions.node.split('.')[0]"])) < 18:
         pytest.skip("optional JavaScript checks require Node 18+")
     script = render({"example": _example()}).split("<script>")[1].split("</script>")[0]
-    subprocess.run([node, "--check"], input=script, text=True, check=True)
+    subprocess.run([node, "--check"], input=script, encoding="utf-8", check=True)
     tests = """
 const assert=require("node:assert/strict");
 assert.equal(fmt(null),"—");
@@ -149,4 +149,4 @@ assert.equal(tagLine({representation:"snapshot",unit:"h"}),"单次读数 · h");
 assert.equal(tagLine({representation:"raw",sampling_hz:32,unit:"kPa"}),"原始采样 · 32 Hz · kPa");
 """
     subprocess.run([node], input=script.split("const cases=JSON.parse")[0] + tests,
-                   text=True, check=True)
+                   encoding="utf-8", check=True)
